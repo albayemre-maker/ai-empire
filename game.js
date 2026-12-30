@@ -345,10 +345,7 @@
 
     canUpgradeCard(card) {
       const st = this.getCardState(card.id);
-      if (st.lv <= 0) {
-        if (card.kind === "tier") return this.state.cash >= TIERS[card.tier].mgrCost;
-        return false;
-      }
+      if (st.lv <= 0) return false; // All cards unlock exclusively from Supply Capsules!
       const { reqCopies, reqShards } = this.getCardUpgradeCost(card);
       return st.copies >= reqCopies && this.state.shards >= reqShards;
     },
@@ -764,17 +761,7 @@
       const disp = this.getCardDisplay(card);
 
       if (st.lv <= 0) {
-        if (card.kind !== "tier") return;
-        const cost = TIERS[card.tier].mgrCost;
-        if (this.state.cash < cost) return;
-        this.state.cash -= cost;
-        st.lv = 1;
-        this.state.managers[card.tier] = 1;
-        this.state.running[card.tier] = true;
-        global.AudioFX.playMilestone();
-        this.engine.triggerVFX(card.tier, true);
-        this.showToast(`${disp.name} → ${global.I18N.tierName(card.tier)} (${global.I18N.t("statusAuto")})`);
-        if (this.activeTipId === "manager") this.dismissTip("manager");
+        return; // Cards unlock exclusively via Supply Capsules
       } else {
         const { reqCopies, reqShards } = this.getCardUpgradeCost(card);
         if (st.copies < reqCopies || this.state.shards < reqShards) return;
@@ -798,9 +785,17 @@
     },
 
     /* ==================== AdComm-Style Supply Capsules ==================== */
-    rollCardFromRarity(rarity) {
+    rollCardFromRarity(rarity, forceFirstTier) {
       if (rarity === "common") {
-        // Favor unlocked or next-up tiers so capsules feel immediately useful
+        if (forceFirstTier) return CARDS[0];
+        // Prioritize unlocked facilities that still need automation (fair AdComm-style pacing)
+        const needAuto = [];
+        for (let i = 0; i < TIERS.length; i++) {
+          if (this.state.levels[i] > 0 && (this.state.managers[i] || 0) === 0) needAuto.push(i);
+        }
+        if (needAuto.length > 0 && Math.random() < 0.68) {
+          return CARDS[needAuto[Math.floor(Math.random() * needAuto.length)]];
+        }
         const maxUnlocked = Math.min(TIERS.length - 1, Math.max(2, this.state.levels.filter((x) => x > 0).length + 1));
         const idx = Math.floor(Math.random() * (maxUnlocked + 1));
         return CARDS[idx];
@@ -826,8 +821,10 @@
       }
 
       const rarities = ["common", "rare", "epic", "supreme"];
+      const needsStarterAuto = this.getCardState("c_t0").lv <= 0;
       for (let s = 0; s < cfg.stacks; s++) {
-        let rar = cfg.guarantees[s];
+        const forceT0 = needsStarterAuto && s === 0;
+        let rar = forceT0 ? "common" : cfg.guarantees[s];
         if (!rar) {
           const r = Math.random();
           let acc = 0;
@@ -837,7 +834,7 @@
             if (r <= acc) { rar = rarities[k]; break; }
           }
         }
-        const card = this.rollCardFromRarity(rar);
+        const card = this.rollCardFromRarity(rar, forceT0);
         const qty = rar === "common" ? (2 + Math.floor(Math.random() * 4))
                   : rar === "rare" ? (1 + Math.floor(Math.random() * 3))
                   : 1;
@@ -1053,7 +1050,7 @@
       if (m.kind === "tier") return this.state.levels[m.tier] || 0;
       if (m.kind === "collect") return Math.max(0, this.state.runEarned - (this.state.rankStartCash || 0));
       if (m.kind === "cycles") return Math.max(0, this.state.cyclesTotal - (this.state.rankStartCycles || 0));
-      if (m.kind === "mgrs") return this.state.managers.filter((x) => x > 0).length;
+      if (m.kind === "mgrs") return Object.values(this.state.cards || {}).filter((c) => c && c.lv > 0).length;
       if (m.kind === "mgrUpg") return Math.max(0, this.state.mgrUpgradesTotal - (this.state.rankStartMgrUpg || 0));
       if (m.kind === "upgs") return Object.keys(this.state.upgrades).length;
       if (m.kind === "spendShards") return Math.max(0, this.state.shardsSpentTotal - (this.state.rankStartShardsSpent || 0));
@@ -1178,7 +1175,7 @@
         this.showTip("drone", "#drone-alert");
       } else if (!this.state.seenTips.mission && this.hasClaimableMission()) {
         this.showTip("mission", "#mission-strip");
-      } else if (!this.state.seenTips.manager && this.state.managers.every((m) => m === 0) && this.state.cash >= TIERS[0].mgrCost) {
+      } else if (!this.state.seenTips.manager && Object.values(this.state.cards || {}).every((c) => !c || c.lv === 0) && this.state.cyclesTotal >= 4 && (this.state.freeCapsuleEnd || 0) <= Date.now()) {
         this.showTip("manager", '[data-tab="managers"]');
       } else if (!this.state.seenTips.research && Object.keys(this.state.upgrades).length === 0 && this.state.cash >= UPGRADES[0].cost) {
         this.showTip("research", '[data-tab="upgrades"]');
@@ -1961,7 +1958,7 @@
               const canAct = this.canUpgradeCard(c);
               let btnText = "";
               if (!owned) {
-                btnText = c.kind === "tier" ? `${T.t("hire")} ${fmtMoney(TIERS[c.tier].mgrCost)}` : T.t("cardLocked");
+                btnText = T.t("cardLocked");
               } else if (copiesReady) {
                 btnText = `${T.t("upgrade")} ◆${fmtInt(reqShards)}`;
               } else {
