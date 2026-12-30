@@ -258,6 +258,8 @@
       lang: global.I18N.detectDefault(),
       seenTips: {},
       guideSuppressed: false,
+      ftueStep: "tap_laptop",
+      ftueDone: false,
       lastSaved: Date.now()
     };
   }
@@ -838,7 +840,11 @@
         const qty = rar === "common" ? (2 + Math.floor(Math.random() * 4))
                   : rar === "rare" ? (1 + Math.floor(Math.random() * 3))
                   : 1;
-        drops.push({ kind: "card", card, qty });
+        drops.push({ kind: "card", card, qty: (forceT0 && !this.state.ftueDone) ? Math.max(qty, 3) : qty });
+      }
+      if (!this.state.ftueDone && needsStarterAuto) {
+        const sd = drops.find((d) => d.kind === "shards");
+        if (sd) sd.amount = Math.max(sd.amount, 60);
       }
       return drops;
     },
@@ -1148,7 +1154,91 @@
       this.saveState();
     },
 
+    /* ==================== Enforced FTUE (9 steps through first Rank-Up) ==================== */
+    getFtueSteps() {
+      const st = this.state;
+      const missionsDone = () => this.getActiveVisibleMissions().doneCount;
+      const c0 = () => this.getCardState("c_t0");
+      return [
+        { id: "tap_laptop", sel: '[data-trigger-gen="0"]', tab: "empire", done: () => st.cyclesTotal >= 1 },
+        { id: "buy_laptop", sel: '[data-buy-gen="0"]', tab: "empire", done: () => st.levels[0] >= 5 },
+        { id: "claim_mission", sel: ".mission-card.claimable", tab: "empire", done: () => st.rank > 1 || missionsDone() >= 1 },
+        { id: "open_cards_tab", sel: '[data-tab="managers"]', tab: "managers", done: () => this.activeTab === "managers" },
+        { id: "open_free_capsule", sel: "#btn-free-capsule", tab: "managers", done: () => c0().lv >= 1 && !document.getElementById("modal-capsule").classList.contains("open") },
+        { id: "upgrade_card", sel: '[data-card-act="c_t0"]', tab: "managers", done: () => c0().lv >= 2 },
+        { id: "back_to_empire", sel: '[data-tab="empire"]', tab: "empire", done: () => this.activeTab === "empire" },
+        { id: "finish_rank1", sel: ".mission-card.claimable", tab: "empire", done: () => st.rank > 1 || (() => { const m = this.getActiveVisibleMissions(); return m.doneCount >= m.queue.length; })() },
+        { id: "rank_up", sel: "#btn-rank-up", tab: "empire", done: () => st.rank >= 2 }
+      ];
+    },
+
+    finishFtue(skipped) {
+      this.state.ftueDone = true;
+      this.state.ftueStep = null;
+      this.clearFtueUI();
+      if (!skipped) {
+        this.showToast(global.I18N.t("ftueDoneToast"));
+      }
+      this.saveState();
+    },
+
+    clearFtueUI() {
+      document.getElementById("tut-coach").classList.remove("visible");
+      document.querySelectorAll(".tut-highlight").forEach((el) => el.classList.remove("tut-highlight"));
+      document.querySelectorAll(".ftue-dimmed").forEach((el) => el.classList.remove("ftue-dimmed"));
+      this._ftueShown = null;
+    },
+
+    evaluateFtue() {
+      const steps = this.getFtueSteps();
+      let idx = steps.findIndex((x) => x.id === this.state.ftueStep);
+      if (idx < 0) idx = 0;
+      // advance through any already-completed steps
+      let guard = 0;
+      while (idx < steps.length && steps[idx].done() && guard++ < 12) {
+        idx++;
+        // card upgrade not affordable at the time it begins -> skip it
+        if (idx < steps.length && steps[idx].id === "upgrade_card" && !this.canUpgradeCard(CARDS[0]) && this.getCardState("c_t0").lv < 2) idx++;
+      }
+      if (idx >= steps.length) { this.finishFtue(false); return; }
+      const step = steps[idx];
+      if (this.state.ftueStep !== step.id) { this.state.ftueStep = step.id; this.saveState(); }
+
+      const modalOpen = document.querySelector(".modal-backdrop.open");
+      const box = document.getElementById("tut-coach");
+      const T = global.I18N;
+      if (modalOpen && step.id !== "open_free_capsule") { box.classList.remove("visible"); return; }
+      const key = step.id + "|" + T.current;
+      if (this._ftueShown !== key) {
+        const txt = T.ftueStep(step.id) || { title: "", body: "" };
+        document.getElementById("tut-badge").textContent = T.t("tipBadge");
+        document.getElementById("tut-step-label").textContent = T.t("ftueStep", { n: idx + 1, total: steps.length });
+        document.getElementById("btn-tut-dismiss").textContent = T.t("ftueSkip");
+        document.getElementById("tut-title").textContent = txt.title;
+        document.getElementById("tut-body").textContent = txt.body;
+        this._ftueShown = key;
+      }
+      document.getElementById("tut-step-bar").style.width = `${(idx / steps.length) * 100}%`;
+      box.classList.add("visible");
+
+      // highlight (re-applied each tick, since panels re-render)
+      let target = modalOpen ? null : document.querySelector(step.sel);
+      if (step.id === "open_free_capsule" && modalOpen) target = (document.getElementById("btn-capsule-crate").style.display !== "none") ? document.getElementById("btn-capsule-crate") : document.getElementById("btn-capsule-next");
+      document.querySelectorAll(".tut-highlight").forEach((el) => { if (el !== target) el.classList.remove("tut-highlight"); });
+      if (target) target.classList.add("tut-highlight");
+      // forced feel: dim other main tabs
+      document.querySelectorAll("[data-tab]").forEach((b) => {
+        const dim = b.dataset.tab !== step.tab && b.dataset.tab !== this.activeTab;
+        b.classList.toggle("ftue-dimmed", dim);
+      });
+    },
+
     evaluateContextualTips() {
+      if (!this.state.ftueDone) {
+        if (this.activeTipId) this.dismissTip();
+        this.evaluateFtue();
+        return;
+      }
       if (this.state.guideSuppressed) {
         if (this.activeTipId) this.dismissTip();
         return;
@@ -1629,7 +1719,7 @@
       if (capCrate) capCrate.addEventListener("click", () => this.advanceCapsuleModal(false));
       if (capNext) capNext.addEventListener("click", () => this.advanceCapsuleModal(true));
       document.getElementById("btn-rank-up").addEventListener("click", () => this.executeRankUp());
-      document.getElementById("btn-tut-dismiss").addEventListener("click", () => this.dismissTip());
+      document.getElementById("btn-tut-dismiss").addEventListener("click", () => { if (!this.state.ftueDone) this.finishFtue(true); else this.dismissTip(); });
       const newsTicker = document.getElementById("news-ticker");
       if (newsTicker) {
         const nextNews = () => {
@@ -1664,6 +1754,9 @@
       document.getElementById("btn-replay-tut").addEventListener("click", () => {
         this.state.seenTips = {};
         this.state.guideSuppressed = false;
+        this.state.ftueDone = this.state.rank >= 2;
+        this.state.ftueStep = this.state.ftueDone ? null : "tap_laptop";
+        this._ftueShown = null;
         this.activeTipId = null;
         this.closeModal("modal-settings");
         this.evaluateContextualTips();
@@ -1675,6 +1768,7 @@
         this.state = createDefaultState();
         this.state.lang = keepLang;
         this.activeTipId = null;
+        this._ftueShown = null;
         this._activeHolds.clear();
         this.engine.setQuality(this.state.quality);
         this._missionRenderKey = "";
@@ -2383,6 +2477,11 @@
         if (!this.state.seenTips) this.state.seenTips = {};
         if (this.state.prestigeCount > 0 && saved.guideSuppressed === undefined) {
           this.state.guideSuppressed = true;
+        }
+        if (saved.ftueDone === undefined) {
+          const veteran = this.state.prestigeCount > 0 || this.state.rank >= 2 || this.state.guideSuppressed;
+          this.state.ftueDone = !!veteran;
+          this.state.ftueStep = veteran ? null : "tap_laptop";
         }
       }
     }

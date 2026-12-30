@@ -86,12 +86,16 @@
         </button>
       </div>
 
-      <!-- Contextual In-Game Guide Tip (Appears naturally as milestones unlock) -->
+      <!-- Enforced Interactive Guided Onboarding Coach (Steps 1-9 through Rank 2) -->
       <aside class="tut-coach" id="tut-coach" role="region" aria-label="Guide">
         <div class="tut-head">
-          <span class="status-tag manual" id="tut-badge">GUIDE</span>
-          <button class="tut-skip-link" id="btn-tut-dismiss" type="button">Got it</button>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="status-tag manual" id="tut-badge">REHBER</span>
+            <span class="tut-step-pill tabular" id="tut-step-label">1/9</span>
+          </div>
+          <button class="tut-skip-link" id="btn-tut-dismiss" type="button">Geç</button>
         </div>
+        <div class="tut-progress"><div class="tut-progress-fill" id="tut-step-bar" style="width:11%"></div></div>
         <div class="tut-title" id="tut-title"></div>
         <div class="tut-body" id="tut-body"></div>
       </aside>

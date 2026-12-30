@@ -125,6 +125,20 @@
       offFreeBtn: "Claim 1×",
       tipBadge: "GUIDE",
       tipOk: "Got it",
+      ftueSkip: "Skip",
+      ftueStep: "STEP {n}/{total}",
+      ftueDoneToast: "Guide Complete! Welcome to Rank 2 — the AI Empire is yours!",
+      ftue: {
+        tap_laptop:       { title: "1. Start Your First Cluster", body: "Tap (or hold!) the Garage Laptop icon to run production cycles and earn your first Compute Cash." },
+        buy_laptop:       { title: "2. Scale Up to 5 Laptops", body: "Tap or hold BUY on Garage Laptop until you own 5! Reaching Lv.25 later cuts cycle time in half." },
+        claim_mission:    { title: "3. Claim Your First Directive", body: "Directive complete! Tap the glowing Mission card above to claim Compute Cash and Compute Shards (◆)." },
+        open_cards_tab:   { title: "4. Unlock Automation Cards", body: "Tap the Cards tab! All automation & multiplier cards drop from Supply Capsules — never bought with cash." },
+        open_free_capsule:{ title: "5. Crack Open Your Free Capsule!", body: "Tap FREE CAPSULE to open your starter crate, collect Compute Shards (◆), and pull your first Automation Card!" },
+        upgrade_card:     { title: "6. Upgrade Your First Card!", body: "Script Automator is now automating Garage Laptop! Its copy bar is green — tap UPGRADE to boost its profit!" },
+        back_to_empire:   { title: "7. Return to Your Empire", body: "Awesome! Rare, Epic & Supreme cards stay PERMANENT even after resetting for AI Cores. Tap Empire to return." },
+        finish_rank1:     { title: "8. Finish Rank 1 Directives", body: "Your Garage Laptop is now running automatically! Complete and claim the remaining Rank 1 missions above." },
+        rank_up:          { title: "9. Rank Up to Rank 2!", body: "All directives done! Tap RANK UP to reach Rank 2 and crack open your first Iron Supply Capsule!" }
+      },
       tips: {
         run:      { title: "Start Production", body: "Tap the Garage Laptop icon (LT) to run a cycle and earn cash. You can also click the 3D Core to start idle facilities." },
         buy:      { title: "Expand Your Cluster", body: "Buy more Garage Laptops to grow cycle income. Reaching Lv.25 cuts cycle time in half!" },
@@ -329,6 +343,20 @@
       offFreeBtn: "1× Olarak Al",
       tipBadge: "REHBER",
       tipOk: "Anladım",
+      ftueSkip: "Geç",
+      ftueStep: "ADIM {n}/{total}",
+      ftueDoneToast: "Rehber tamamlandı! Rütbe 2 açıldı — AI İmparatorluğu artık senin!",
+      ftue: {
+        tap_laptop:       { title: "1. İlk Üretimi Başlat", body: "Garaj Laptopu görseline dokun (veya basılı tut!) ve ilk Hesaplama Nakdini kazan." },
+        buy_laptop:       { title: "2. 5 Garaj Laptopuna Çık", body: "Garaj Laptopu AL düğmesine dokun (veya basılı tut!) ve 5 adede çıkar. 25 adette hız 2× katlanır!" },
+        claim_mission:    { title: "3. İlk Görev Ödülünü Al", body: "Görevin bitti! Üstte parlayan görev kartına dokunup Nakit ve Hesaplama Parçası (◆) topla." },
+        open_cards_tab:   { title: "4. Kartlar Sekmesine Geç", body: "Şimdi Kartlar sekmesine dokun! Tesisleri otomatikleştiren ve kazancı katlayan tüm kartlar kapsüllerden çıkar." },
+        open_free_capsule:{ title: "5. Ücretsiz Kapsülü Patlat!", body: "ÜCRETSİZ KAPSÜL düğmesine dokun, kutuyu kır ve ilk otomasyon kartın ile ◆ Parçalarını çıkar!" },
+        upgrade_card:     { title: "6. İlk Kartını Yükselt!", body: "Betik Otomatörü çıktı ve Garaj Laptopu artık OTOMATİK! Kopya barı yeşil oldu — YÜKSELT düğmesine bas!" },
+        back_to_empire:   { title: "7. İmparatorluğa Dön", body: "Süper! Nadir, Destansı ve Efsanevi kartların AI Çekirdek sıfırlamasında bile kalıcıdır. İmparatorluk sekmesine dön." },
+        finish_rank1:     { title: "8. Rütbe 1 Görevlerini Bitir", body: "Garaj Laptopun artık otomatik para basıyor! Üstteki kalan Rütbe 1 görevlerini tamamlayıp hepsini topla." },
+        rank_up:          { title: "9. Rütbe 2'ye Yüksel!", body: "Tüm görevler bitti! Parlayan RÜTBE ATLA düğmesine basıp Rütbe 2'ye geç ve Demir Kapsülünü aç!" }
+      },
       tips: {
         run:      { title: "Üretimi Başlat", body: "İlk nakdini kazanmak için Garaj Laptopu (LT) simgesine dokun! Ortadaki 3D çekirdeğe tıklayarak da boşta bekleyen tesisleri çalıştırabilirsin." },
         buy:      { title: "Tesisini Büyüt", body: "Kazandığın nakitle daha fazla Garaj Laptopu al. 25 adede ulaşınca döngü süresi yarıya iner!" },
@@ -1027,6 +1055,10 @@
     tip(id) {
       const p = this.getPack().tips || DICT.en.tips;
       return p[id] || DICT.en.tips[id];
+    },
+    ftueStep(id) {
+      const p = this.getPack().ftue || DICT.en.ftue;
+      return p[id] || DICT.en.ftue[id];
     },
     tierName(i) { return (this.getPack().tiers || DICT.en.tiers)[i] || `Tier ${i + 1}`; },
     mgrInfo(i) { return (this.getPack().mgrs || DICT.en.mgrs)[i] || { name: `Manager ${i + 1}`, quote: "" }; },
