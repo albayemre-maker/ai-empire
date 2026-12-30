@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="AI Empire — 3D PBR Idle Tycoon from Garage Laptop to Dyson Matrioshka." />
+  <title>AI Empire — 3D Idle Tycoon</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2310141c'/%3E%3Cpolygon points='16,4 27,10.5 27,21.5 16,28 5,21.5 5,10.5' fill='none' stroke='%23f5a623' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%2322d3ee'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Telemetry Bar -->
+    <header class="top-bar">
+      <div class="brand-cluster">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"></polygon>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+        </div>
+        <div class="brand-titles">
+          <h1>AI Empire</h1>
+          <div class="brand-sub" id="brand-sub-text">WebGL2 PBR · Idle Citadel</div>
+        </div>
+      </div>
+
+      <div class="currency-readout">
+        <div class="metric-block">
+          <span class="metric-label" id="lbl-cash">Compute Cash</span>
+          <span class="metric-value tabular" id="val-cash">$4</span>
+        </div>
+        <div class="metric-block">
+          <span class="metric-label" id="lbl-rate">Auto Output</span>
+          <span class="metric-value sm tabular" id="val-rate">$0/s</span>
+        </div>
+        <div class="metric-block hide-xs">
+          <span class="metric-label" id="lbl-params">Neural Params</span>
+          <span class="metric-value gold tabular" id="val-params">0 (+0%)</span>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button class="btn btn-compact" id="btn-lang" type="button" aria-label="Language selector" title="Language">
+          <span aria-hidden="true">🌐</span>
+          <span class="tabular" id="btn-lang-label">TR</span>
+        </button>
+        <button class="btn btn-icon" id="btn-mute" type="button" aria-label="Toggle audio" title="Toggle Audio"></button>
+        <button class="btn btn-compact" id="btn-settings" type="button" aria-label="Graphics and settings">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          <span>GFX</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Left 3D WebGL2 PBR Stage -->
+    <section class="stage-pane" id="stage-pane" aria-label="3D AI Empire Facility">
+      <canvas id="gl-canvas"></canvas>
+      <div class="vfx-layer" id="vfx-layer"></div>
+
+      <!-- 3D-Tracked Invisible Circular Hit Target over the Flying 3D Drone (Zero Text) -->
+      <button class="drone-hitbox" id="drone-hitbox" type="button" aria-label="Investor Drone"></button>
+
+      <!-- Satirical AI News Ticker (Click for next headline) -->
+      <div class="news-ticker" id="news-ticker" role="button" tabindex="0" aria-live="off">
+        <span class="ticker-tag">AI NEWS</span>
+        <span class="ticker-text" id="ticker-text"></span>
+        <span class="ticker-next" aria-hidden="true">▸</span>
+      </div>
+
+      <div class="stage-hud-top">
+        <div class="hud-pill">
+          <span class="status-dot"></span>
+          <strong class="tabular" id="hud-fps">60 FPS · HIGH</strong>
+        </div>
+
+        <button class="drone-alert" id="drone-alert" type="button">
+          <span style="font-size:18px;">◆</span>
+          <div style="text-align:left;line-height:1.2;">
+            <div style="font-weight:700;font-size:13px;color:var(--accent-primary);" id="drone-alert-title">INVESTOR DRONE</div>
+            <div style="font-size:12px;color:var(--text-secondary);" id="drone-alert-sub">Click the flying 3D drone!</div>
+          </div>
+        </button>
+      </div>
+
+      <!-- Contextual In-Game Guide Tip (Appears naturally as milestones unlock) -->
+      <aside class="tut-coach" id="tut-coach" role="region" aria-label="Guide">
+        <div class="tut-head">
+          <span class="status-tag manual" id="tut-badge">GUIDE</span>
+          <button class="tut-skip-link" id="btn-tut-dismiss" type="button">Got it</button>
+        </div>
+        <div class="tut-title" id="tut-title"></div>
+        <div class="tut-body" id="tut-body"></div>
+      </aside>
+
+      <div class="stage-hud-bottom">
+        <div class="ad-bar">
+          <button class="btn btn-ad btn-compact" id="btn-ad-2x" type="button">▶ 2× PROFIT (4h)</button>
+          <button class="btn btn-ad btn-compact" id="btn-ad-warp" type="button">▶ +15m WARP</button>
+        </div>
+
+        <span class="stage-hint" id="stage-hint-text">Drag to orbit · Scroll to zoom · Tap core to run idle tiers</span>
+      </div>
+    </section>
+
+    <!-- Right Structured Command Console -->
+    <main class="console-pane">
+      <!-- AdVenture Communist Rank Progress Header -->
+      <div class="rank-bar">
+        <div class="rank-left">
+          <span class="rank-pill tabular" id="rank-badge-num">RANK 1</span>
+          <div class="rank-track">
+            <div class="rank-track-fill" id="rank-prog-fill" style="width:0%"></div>
+          </div>
+          <span class="rank-meta tabular" id="rank-prog-text">0/3 · +0%</span>
+        </div>
+        <span class="shard-hud-pill tabular" id="hud-shards" title="Compute Shards">◆ 0</span>
+        <button class="btn btn-primary btn-compact" id="btn-rank-up" type="button" style="display:none;min-height:40px;">▲ RANK UP!</button>
+      </div>
+
+      <!-- AdVenture Communist Directives Bar -->
+      <section class="mission-strip" id="mission-strip" aria-label="Active Directives"></section>
+
+      <!-- Navigation Tabs -->
+      <nav class="tab-bar" role="tablist">
+        <button class="tab-btn active" data-tab="empire" role="tab" type="button">
+          <span id="tab-lbl-empire">Empire</span>
+        </button>
+        <button class="tab-btn" data-tab="managers" role="tab" type="button">
+          <span id="tab-lbl-managers">Managers</span>
+          <span class="tab-badge" id="badge-managers" style="display:none;">0</span>
+        </button>
+        <button class="tab-btn" data-tab="upgrades" role="tab" type="button">
+          <span id="tab-lbl-upgrades">Research</span>
+          <span class="tab-badge" id="badge-upgrades" style="display:none;">0</span>
+        </button>
+        <button class="tab-btn" data-tab="prestige" role="tab" type="button">
+          <span id="tab-lbl-prestige">Train AI</span>
+          <span class="tab-badge" id="badge-prestige" style="display:none;">!</span>
+        </button>
+      </nav>
+
+      <!-- Sub-toolbar (Buy Mode) -->
+      <div class="sub-toolbar" id="empire-toolbar">
+        <span class="sub-toolbar-label" id="lbl-batch">Purchase Batch</span>
+        <div class="seg-group" role="group" aria-label="Buy quantity">
+          <button class="seg-btn active" data-buymode="1" type="button">1×</button>
+          <button class="seg-btn" data-buymode="10" type="button">10×</button>
+          <button class="seg-btn" data-buymode="100" type="button">100×</button>
+          <button class="seg-btn" data-buymode="-1" type="button">MAX</button>
+        </div>
+      </div>
+
+      <!-- Carbon Data Column Header -->
+      <div class="table-header" id="empire-header">
+        <span id="col-facility">Facility &amp; Cycle</span>
+        <span class="num col-output" id="col-output">Output</span>
+        <span class="num" id="col-action">Action</span>
+      </div>
+
+      <!-- Scrollable List Container -->
+      <div class="panel-scroll" id="panel-scroll"></div>
+    </main>
+  </div>
+
+  <!-- Investor Drone Intercept Choice Modal -->
+  <div class="modal-backdrop" id="modal-drone" role="dialog" aria-modal="true" aria-labelledby="drone-modal-title">
+    <div class="modal-sheet" style="max-width:460px;">
+      <div class="modal-header">
+        <h2 id="drone-modal-title">Investor Drone Intercepted!</h2>
+        <button class="btn btn-icon" id="btn-close-drone" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="font-size:14px;color:var(--text-secondary);" id="drone-modal-desc"></div>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <button class="btn btn-ad" id="btn-drone-ad" type="button">▶ WATCH AD: 5× OVERCLOCK</button>
+          <button class="btn btn-primary" id="btn-drone-free" type="button">Grab Free Drop</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings, Language (10) & Graphics Pipeline Modal -->
+  <div class="modal-backdrop" id="modal-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="settings-title">Graphics Pipeline &amp; Settings</h2>
+        <button class="btn btn-icon" id="btn-close-settings" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="lang-section" style="display:flex;flex-direction:column;gap:8px;">
+          <div class="metric-label" id="lbl-gfx-lang">Language (10 Supported)</div>
+          <div class="lang-grid" id="lang-grid"></div>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--border-subtle);">
+          <div>
+            <div class="metric-label" id="lbl-gfx-preset">Quality Preset</div>
+            <div style="font-size:13px;color:var(--text-secondary);" id="lbl-gfx-sub">Switch live to benchmark FPS vs visual fidelity.</div>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-compact" data-quality="low" type="button">LOW</button>
+            <button class="btn btn-compact" data-quality="medium" type="button">MED</button>
+            <button class="btn btn-compact btn-primary" data-quality="high" type="button">HIGH</button>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div class="hud-pill" style="justify-content:space-between;">
+            <span id="lbl-gfx-fps">Measured FPS</span>
+            <strong class="tabular" id="settings-fps">60 FPS</strong>
+          </div>
+          <div class="hud-pill" style="justify-content:space-between;">
+            <span id="lbl-gfx-sdk">Portal SDK</span>
+            <strong class="tabular" id="settings-sdk">LOCAL</strong>
+          </div>
+        </div>
+
+        <table class="data-table">
+          <thead>
+            <tr><th>Pipeline Feature</th><th class="num">Status</th></tr>
+          </thead>
+          <tbody id="gfx-report-body"></tbody>
+        </table>
+      </div>
+      <div class="modal-footer" style="justify-content:space-between;">
+        <button class="btn btn-compact" id="btn-replay-tut" type="button">Replay Tutorial</button>
+        <button class="btn btn-compact" id="btn-reset-save" type="button" style="color:var(--status-danger);">Reset Progress</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Simulated Rewarded Ad Preview Modal -->
+  <div class="modal-backdrop" id="modal-ad" role="dialog" aria-modal="true">
+    <div class="modal-sheet" style="max-width:440px;">
+      <div class="modal-header">
+        <h2 id="ad-modal-title">Rewarded Ad Preview</h2>
+        <span class="status-tag auto">SDK HOOK</span>
+      </div>
+      <div class="modal-body">
+        <div style="font-size:14px;color:var(--text-secondary);" id="ad-modal-desc">
+          Simulating Poki / CrazyGames Rewarded Video break. Game audio is automatically muted.
+        </div>
+        <div class="hud-pill" style="justify-content:space-between;">
+          <span id="lbl-ad-reward">Reward</span>
+          <strong id="ad-reward-label" style="color:var(--accent-primary);">2× Profit</strong>
+        </div>
+        <div class="ad-sim-progress"><i id="ad-sim-bar"></i></div>
+        <div class="tabular" id="ad-sim-timer" style="text-align:right;font-size:12px;color:var(--text-muted);">3s remaining</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Offline Welcome Back Modal -->
+  <div class="modal-backdrop" id="modal-offline" role="dialog" aria-modal="true">
+    <div class="modal-sheet" style="max-width:460px;">
+      <div class="modal-header">
+        <h2 id="off-title">Welcome Back, Architect</h2>
+      </div>
+      <div class="modal-body">
+        <div style="font-size:14px;color:var(--text-secondary);" id="off-desc"></div>
+        <div style="text-align:center;padding:12px;background:var(--bg-row-alt);border-radius:10px;border:1px solid var(--border-subtle);">
+          <div class="metric-label" id="off-label">Offline Compute Generated</div>
+          <div class="metric-value tabular" id="offline-amount" style="color:var(--accent-primary);">$0</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button class="btn btn-ad" id="btn-offline-2x" type="button">▶ WATCH AD FOR 2×</button>
+          <button class="btn" id="btn-offline-1x" type="button">Claim 1×</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive AdComm-Style Supply Capsule Opening Modal -->
+  <div class="modal-backdrop" id="modal-capsule" role="dialog" aria-modal="true" aria-labelledby="cap-modal-title">
+    <div class="modal-sheet capsule-sheet">
+      <div class="modal-header">
+        <div>
+          <h2 id="cap-modal-title">Supply Capsule</h2>
+          <div style="font-size:12px;color:var(--text-muted);" id="cap-modal-sub"></div>
+        </div>
+        <span class="status-tag auto" id="cap-tier-tag">IRON</span>
+      </div>
+      <div class="modal-body">
+        <div class="capsule-stage" id="capsule-stage">
+          <button class="capsule-crate" id="btn-capsule-crate" type="button" aria-label="Open Capsule">
+            <span class="crate-icon" id="crate-icon">◆</span>
+            <span class="crate-tap-label" id="crate-tap-label">TAP TO OPEN!</span>
+          </button>
+          <div class="capsule-drops" id="capsule-drops"></div>
+        </div>
+        <div class="capsule-actions" id="capsule-actions">
+          <button class="btn btn-primary" id="btn-capsule-next" type="button" style="width:100%;">Open</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="i18n.js"></script>
+  <script src="portal-sdk.js"></script>
+  <script src="audio.js"></script>
+  <script src="engine3d.js"></script>
+  <script src="icons.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
