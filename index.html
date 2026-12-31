@@ -3,172 +3,69 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="description" content="AI Empire — Data Center & Tokenomics Idle Tycoon in WebGL2 PBR." />
-  <title>AI Empire — Data Center Tycoon</title>
+  <meta name="description" content="AI Empire — Pure Map-Driven 3D Data Center Tycoon." />
+  <title>AI Empire — Map Tycoon</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2310141c'/%3E%3Cpolygon points='16,4 27,10.5 27,21.5 16,28 5,21.5 5,10.5' fill='none' stroke='%2322d3ee' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%232ee59d'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="cult-shell">
-    <!-- Top Floating Telemetry Bar -->
-    <header class="top-bar">
-      <div class="brand-cluster">
-        <div class="brand-mark" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-            <polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"></polygon>
-            <circle cx="12" cy="12" r="3"></circle>
-          </svg>
-        </div>
-        <div class="brand-titles">
-          <h1>AI Empire</h1>
-          <div class="brand-sub" id="brand-sub-text">Garajdan Hiper Veri Merkezine</div>
-        </div>
+  <div class="map-shell">
+    <!-- Ultra-Minimal Top Telemetry Strip (No menus, no clutter) -->
+    <header class="top-strip">
+      <div class="hud-chips">
+        <div class="chip-pill cash tabular" id="pill-cash">$4</div>
+        <div class="chip-pill tok tabular" id="pill-tokens">🪙 0</div>
+        <div class="chip-pill dev tabular" id="pill-devs">🧑‍💻 0</div>
+        <div class="chip-pill core tabular" id="pill-weights">🔮 0</div>
+        <div class="chip-pill rate tabular hide-xs" id="pill-rate">$0/s</div>
       </div>
 
-      <div class="currency-readout">
-        <div class="metric-block">
-          <span class="metric-label" id="lbl-cash">Bütçe ($)</span>
-          <span class="metric-value tabular" id="val-cash">$4</span>
-        </div>
-        <div class="metric-block">
-          <span class="metric-label" id="lbl-tokens">🪙 $AI Token</span>
-          <span class="metric-value cyan tabular" id="val-tokens">0</span>
-        </div>
-        <div class="metric-block hide-xs">
-          <span class="metric-label" id="lbl-rate">Otomatik</span>
-          <span class="metric-value sm tabular" id="val-rate">$0/s</span>
-        </div>
-        <div class="metric-block hide-xs">
-          <span class="metric-label" id="lbl-params">Ağırlık (W)</span>
-          <span class="metric-value gold tabular" id="val-params">0 (+0%)</span>
-        </div>
-      </div>
-
-      <div class="top-actions">
-        <button class="btn btn-compact" id="btn-lang" type="button" aria-label="Language selector">
-          <span aria-hidden="true">🌐</span>
-          <span class="tabular" id="btn-lang-label">TR</span>
-        </button>
-        <button class="btn btn-icon" id="btn-mute" type="button" aria-label="Toggle audio"></button>
-        <button class="btn btn-compact" id="btn-settings" type="button" aria-label="Graphics and settings">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="3"></circle>
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-          </svg>
-          <span>GFX</span>
-        </button>
+      <div class="top-right-btns">
+        <button class="icon-pill" id="btn-lang" type="button" aria-label="Language"><span id="btn-lang-label">TR</span></button>
+        <button class="icon-pill" id="btn-mute" type="button" aria-label="Audio">🔊</button>
+        <button class="icon-pill" id="btn-settings" type="button" aria-label="Settings">⚙️</button>
       </div>
     </header>
 
-    <!-- Full-Screen 3D WebGL2 PBR World -->
-    <main class="stage-full" id="stage-pane" aria-label="3D Garage and Data Center">
+    <!-- Single Compact Floating Objective Badge + News Ticker -->
+    <div class="top-left-float">
+      <button class="obj-badge" id="objective-pill" type="button">
+        <span class="obj-dot">🎯</span>
+        <span class="obj-txt" id="obj-title">3 kez Vibe Code yap</span>
+        <span class="obj-rew tabular" id="obj-reward">+$20</span>
+      </button>
+      <div class="news-mini" id="news-ticker" role="button" tabindex="0">
+        <span class="news-tag">AI</span>
+        <span class="news-txt" id="ticker-text"></span>
+      </div>
+    </div>
+
+    <!-- 100% Full-Screen Interactive 3D World -->
+    <main class="world-stage" id="stage-pane">
       <canvas id="gl-canvas"></canvas>
+
+      <!-- World-Space Clickable Map Pins (Projected onto every building, Core & Cooling Tower) -->
+      <div class="map-pins-layer" id="map-pins"></div>
+
+      <!-- Floating VFX Pops & Funny Character Speech Bubbles -->
       <div class="vfx-layer" id="vfx-layer"></div>
       <div class="bubble-layer" id="bubble-layer"></div>
+
+      <!-- Flying 3D Investor Drone Hitbox -->
       <button class="drone-hitbox" id="drone-hitbox" type="button" aria-label="Investor Drone"></button>
+      <button class="drone-chip" id="drone-alert" type="button">◆ YATIRIMCI DRONE!</button>
 
-      <!-- Floating Top-Left Status Cluster -->
-      <div class="floating-top-left">
-        <div class="news-ticker" id="news-ticker" role="button" tabindex="0" aria-live="off">
-          <span class="ticker-tag">AI NEWS</span>
-          <span class="ticker-text" id="ticker-text"></span>
-          <span class="ticker-next" aria-hidden="true">▸</span>
+      <!-- Tiny Floating Contextual Popover (Opens next to whatever you click on the map!) -->
+      <div class="map-popover" id="map-popover" role="dialog" aria-label="Node Actions">
+        <div class="pop-head">
+          <strong id="pop-title">Garaj Laptopu</strong>
+          <button class="pop-close" id="pop-close" type="button" aria-label="Close">✕</button>
         </div>
-
-        <button class="objective-pill" id="objective-pill" type="button">
-          <span class="obj-icon">🎯</span>
-          <div class="obj-info">
-            <div class="obj-title" id="obj-title">Görev yükleniyor...</div>
-            <div class="obj-bar"><div class="obj-bar-fill" id="obj-bar-fill" style="width:0%"></div></div>
-          </div>
-          <span class="obj-reward tabular" id="obj-reward">+$25</span>
-        </button>
-
-        <!-- Compact Live Ops Telemetry Pill (Temp °C · Water · Eco/PR) -->
-        <button class="ops-mini-bar" id="ops-mini-bar" type="button" aria-label="Open Thermal and Eco Ops">
-          <span class="ops-chip temp-ok tabular" id="chip-temp">🌡️ 42°C</span>
-          <span class="ops-chip tabular" id="chip-water">💧 0.4 L/s</span>
-          <span class="ops-chip pr-ok tabular" id="chip-pr">🌱 100% PR</span>
-        </button>
-
-        <div class="hud-pill-row">
-          <div class="hud-pill">
-            <span class="status-dot"></span>
-            <strong class="tabular" id="hud-fps">60 FPS · HIGH</strong>
-          </div>
-          <button class="drone-alert" id="drone-alert" type="button">
-            <span>◆</span>
-            <span id="drone-alert-title">YATIRIMCI DRONE!</span>
-          </button>
-        </div>
+        <div class="pop-body" id="pop-body"></div>
       </div>
 
-      <!-- Guided Onboarding Coach -->
-      <aside class="tut-coach" id="tut-coach" role="region" aria-label="Guide">
-        <div class="tut-head">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <span class="status-tag manual" id="tut-badge">REHBER</span>
-            <span class="tut-step-pill tabular" id="tut-step-label">1/5</span>
-          </div>
-          <button class="tut-skip-link" id="btn-tut-dismiss" type="button">Geç</button>
-        </div>
-        <div class="tut-progress"><div class="tut-progress-fill" id="tut-step-bar" style="width:20%"></div></div>
-        <div class="tut-title" id="tut-title"></div>
-        <div class="tut-body" id="tut-body"></div>
-      </aside>
-
-      <!-- Slide-up / Side Management Drawer Sheet -->
-      <section class="drawer-sheet" id="drawer-sheet" aria-label="Management Drawer">
-        <div class="drawer-header">
-          <div class="drawer-title-wrap">
-            <span class="drawer-icon" id="drawer-icon">🖥️</span>
-            <h2 class="drawer-title" id="drawer-title">İstasyonlar</h2>
-          </div>
-          <div class="seg-group" id="drawer-buymode" role="group" aria-label="Buy quantity">
-            <button class="seg-btn active" data-buymode="1" type="button">1×</button>
-            <button class="seg-btn" data-buymode="10" type="button">10×</button>
-            <button class="seg-btn" data-buymode="-1" type="button">MAX</button>
-          </div>
-          <button class="btn btn-icon drawer-close" id="btn-close-drawer" type="button" aria-label="Close">✕</button>
-        </div>
-        <div class="drawer-body" id="drawer-body"></div>
-      </section>
-
-      <!-- Bottom Action Dock -->
-      <div class="bottom-hud">
-        <div class="tap-action-wrap">
-          <button class="btn-vibe-tap" id="btn-vibe-tap" type="button">
-            <span class="vibe-ico">💻</span>
-            <div class="vibe-txt">
-              <strong id="vibe-btn-title">VIBE CODE</strong>
-              <span class="tabular" id="vibe-btn-sub">+$2 · Garaj Laptopu</span>
-            </div>
-          </button>
-        </div>
-
-        <nav class="cult-dock" role="navigation" aria-label="Main Menu">
-          <button class="dock-btn" data-drawer="stations" type="button">
-            <span class="dock-ico">🖥️</span>
-            <span class="dock-lbl" id="dock-lbl-stations">İstasyonlar</span>
-            <span class="dock-badge" id="badge-stations" style="display:none;">0</span>
-          </button>
-          <button class="dock-btn" data-drawer="team" type="button">
-            <span class="dock-ico">🧑‍💻</span>
-            <span class="dock-lbl" id="dock-lbl-team">Ekip</span>
-            <span class="dock-badge" id="badge-team" style="display:none;">0</span>
-          </button>
-          <button class="dock-btn" data-drawer="core" type="button">
-            <span class="dock-ico">⚙️</span>
-            <span class="dock-lbl" id="dock-lbl-core">Çekirdek</span>
-            <span class="dock-badge" id="badge-core" style="display:none;">!</span>
-          </button>
-          <button class="dock-btn" data-drawer="ops" type="button">
-            <span class="dock-ico">🌡️</span>
-            <span class="dock-lbl" id="dock-lbl-ops">Tesis & PR</span>
-            <span class="dock-badge" id="badge-ops" style="display:none;">0</span>
-          </button>
-        </nav>
-      </div>
+      <!-- Ultra-Compact Micro-Hint (Fades away after player clicks the map) -->
+      <div class="micro-hint" id="micro-hint">Haritadaki laptopa, binalara ve çekirdeğe tıkla · Sürükleyip döndür</div>
     </main>
   </div>
 
@@ -176,13 +73,12 @@
   <div class="modal-backdrop" id="modal-drone" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-header">
-        <h2 id="drone-modal-title">Yatırımcı Drone Yakalandı!</h2>
-        <button class="btn btn-icon" id="btn-close-drone" type="button" aria-label="Close">✕</button>
+        <h2>Yatırımcı Drone Yakalandı!</h2>
+        <button class="pop-close" id="btn-close-drone" type="button">✕</button>
       </div>
       <div class="modal-body">
         <p class="drone-quote" id="drone-quote"></p>
         <div class="reward-box">
-          <span class="metric-label" id="lbl-drone-offer">Anlık Tohum Yatırımı</span>
           <div class="metric-value gold tabular" id="drone-cash-val">+$500</div>
         </div>
         <div class="modal-actions">
@@ -193,55 +89,23 @@
     </div>
   </div>
 
-  <!-- Graphics, Audio & Language Settings Modal -->
+  <!-- Compact Settings Modal -->
   <div class="modal-backdrop" id="modal-settings" role="dialog" aria-modal="true">
-    <div class="modal-card wide">
-      <div class="modal-header">
-        <h2 id="settings-modal-title">Grafik & Ayarlar</h2>
-        <button class="btn btn-icon" id="btn-close-settings" type="button" aria-label="Close">✕</button>
-      </div>
-      <div class="modal-body">
-        <div class="settings-section">
-          <div class="settings-label" id="lbl-gfx-quality">3D Grafik Kalitesi</div>
-          <div class="seg-group" id="quality-seg">
-            <button class="seg-btn" data-quality="low" type="button" id="q-low">Düşük</button>
-            <button class="seg-btn" data-quality="medium" type="button" id="q-med">Orta</button>
-            <button class="seg-btn active" data-quality="high" type="button" id="q-high">Yüksek</button>
-          </div>
-          <div class="fps-live tabular" id="modal-fps-readout">Canlı FPS: 60 · WebGL2 PBR</div>
-        </div>
-
-        <div class="settings-section" id="lang-section">
-          <div class="settings-label" id="lbl-language">Dil / Language</div>
-          <div class="lang-grid" id="lang-grid"></div>
-        </div>
-
-        <div class="settings-section">
-          <div class="settings-label" id="lbl-save-ops">Kayıt & Rehber</div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn" id="btn-replay-tut" type="button">Rehberi Tekrar Oynat</button>
-            <button class="btn btn-danger" id="btn-reset-save" type="button">Oyunu Sıfırla</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Offline Earnings Modal -->
-  <div class="modal-backdrop" id="modal-offline" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-header">
-        <h2 id="offline-modal-title">Mühendisler Çalışmaya Devam Etti</h2>
+        <h2>Ayarlar & Dil</h2>
+        <button class="pop-close" id="btn-close-settings" type="button">✕</button>
       </div>
       <div class="modal-body">
-        <p style="font-size:14px;color:var(--text-secondary);" id="offline-sub"></p>
-        <div class="reward-box">
-          <span class="metric-label" id="lbl-offline-earned">Çevrimdışı Kazanç</span>
-          <div class="metric-value gold tabular" id="offline-cash-val">+$0</div>
+        <div class="seg-group" id="quality-seg">
+          <button class="seg-btn" data-quality="low" type="button">Düşük</button>
+          <button class="seg-btn" data-quality="medium" type="button">Orta</button>
+          <button class="seg-btn active" data-quality="high" type="button">Yüksek</button>
         </div>
-        <div class="modal-actions">
-          <button class="btn" id="btn-offline-claim" type="button">Topla</button>
-          <button class="btn btn-ad" id="btn-offline-ad" type="button">▶ 2× Topla</button>
+        <div class="lang-grid" id="lang-grid"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn" id="btn-ad-2x" type="button" style="flex:1;">▶ 2× Kâr (4s)</button>
+          <button class="btn btn-danger" id="btn-reset-save" type="button">Sıfırla</button>
         </div>
       </div>
     </div>

@@ -782,14 +782,14 @@
       this._lastTs = 0;
       this.time = 0;
 
-      // Camera spherical orbit (diorama framing: Garage Laptop in foreground)
-      this.yaw = 0.34;
-      this.targetYaw = 0.34;
-      this.pitch = 0.48;
-      this.dist = 13.0;
-      this.targetDist = 13.0;
+      // Camera spherical orbit (clean isometric diorama map framing)
+      this.yaw = 0.14;
+      this.targetYaw = 0.14;
+      this.pitch = 0.56;
+      this.dist = 14.6;
+      this.targetDist = 14.6;
       this.autoOrbit = false;
-      this.camTarget = [0, 0.72, 0.9];
+      this.camTarget = [0, 0.55, 0.45];
       this.shake = 0;
 
       // Game visual state (10 tiers)
@@ -808,19 +808,23 @@
       this.playerScreen = { x: -100, y: -100, visible: false };
       this.workerHeadPos = new Array(10).fill(null);
       this.workerScreens = Array.from({ length: 10 }, () => ({ x: -100, y: -100, visible: false }));
+      this.padScreens = Array.from({ length: 9 }, () => ({ x: -100, y: -100, visible: false }));
+      this.coreScreen = { x: -100, y: -100, visible: false };
+      this.coolingPos = [4.65, 0, 3.35];
+      this.coolingScreen = { x: -100, y: -100, visible: false };
 
       // Shockwave pulses
       this.vfxRings = [];
       this.floorPulse = [0, 0, 0, 0]; // x, radius, z, strength
 
-      // Pad 0 = Foreground Garage Laptop; Pads 1..8 = Horseshoe Data Center around Central Altar
+      // Pad 0 = Foreground Garage Laptop; Pads 1..8 = Horseshoe Data Center around Central Core
       this.padPositions = [
-        [0, 0, 4.65, Math.PI * 0.5]
+        [0, 0, 4.35, Math.PI * 0.5]
       ];
       for (let i = 1; i < 9; i++) {
         const frac = (i - 1) / 7;
-        const a = Math.PI * 0.88 + frac * Math.PI * 1.24; // arc behind & sides of altar
-        const r = 4.95;
+        const a = Math.PI * 0.90 + frac * Math.PI * 1.20;
+        const r = 5.05;
         this.padPositions.push([Math.cos(a) * r, 0, Math.sin(a) * r, a]);
       }
 
@@ -1350,6 +1354,17 @@
         }
       }
 
+      // 4b. Dedicated 3D Cooling Tower & Eco Hub (interactive on map)
+      {
+        const [cx, , cz] = this.coolingPos;
+        const hl = Math.max(0, Math.min(1, this.heatLevel || 0));
+        const ringCol = hl > 0.7 ? [1.85, 0.42, 0.25] : [0.18, 1.05, 1.35];
+        push(this.meshes.hex, [cx, 0.08, cz], [0, 0, 0], [1.9, 0.16, 1.9], [0.16, 0.22, 0.28], [0.02, 0.12, 0.18], 0.7, 0.35, 0, 0);
+        push(this.meshes.cyl, [cx, 0.62, cz], [0, 0, 0], [1.05, 1.05, 1.05], [0.22, 0.32, 0.4], [0, 0, 0], 0.78, 0.28, 0, 0);
+        push(this.meshes.cyl, [cx, 1.24, cz], [0, t * (2.5 + hl * 4.5), 0], [0.82, 0.28, 0.82], [0.18, 0.56, 0.68], ringCol, 0.35, 0.2, 4, 0.9);
+        push(this.meshes.thinRing, [cx, 1.48 + Math.sin(t * 2.4) * 0.08, cz], [0.2, t * (1.8 + hl * 3), 0], [1.22, 1.22, 1.22], [0.4, 0.85, 0.95], ringCol, 0.85, 0.2, 0, 0);
+      }
+
       // 5. Tier 9: Dyson Matrioshka Crown (Monumental Counter-Rotating Rings above facility)
       if ((this.tierLevels[9] || 0) > 0) {
         const dy = 3.35;
@@ -1518,7 +1533,15 @@
         }
       };
       projectPt(this.playerHeadPos, this.playerScreen);
-      for (let i = 0; i < 9; i++) projectPt(this.workerHeadPos[i], this.workerScreens[i]);
+      for (let i = 0; i < 9; i++) {
+        projectPt(this.workerHeadPos[i], this.workerScreens[i]);
+        const [px, , pz] = this.padPositions[i];
+        const lv = this.tierLevels[i] || 0;
+        const hOff = i === 0 ? 1.85 : (lv > 0 ? 2.1 : 0.72);
+        projectPt([px, hOff, pz], this.padScreens[i]);
+      }
+      projectPt([0, 2.85, 0], this.coreScreen);
+      projectPt([this.coolingPos[0], 1.95, this.coolingPos[2]], this.coolingScreen);
 
       // Project drone position to 2D canvas coordinates for clickable 3D catch
       if (this.droneActive) {
