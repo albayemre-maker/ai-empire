@@ -802,6 +802,8 @@
       this.droneScreen = { x: -100, y: -100, visible: false };
       this.playerWorkTimer = 0;
       this.sacrificeBeamTimer = 0;
+      this.heatLevel = 0.15;
+      this.prLevel = 0.85;
       this.playerHeadPos = [0, 1.65, 4.75];
       this.playerScreen = { x: -100, y: -100, visible: false };
       this.workerHeadPos = new Array(10).fill(null);
@@ -1125,6 +1127,8 @@
       this.overclock = state.overclock;
       this.prestigeTier = state.prestigeTier;
       this.droneActive = state.droneActive;
+      if (typeof state.heatLevel === "number") this.heatLevel = state.heatLevel;
+      if (typeof state.prLevel === "number") this.prLevel = state.prLevel;
     }
 
     drawCharacter(push, x, y, z, rotY, t, working, isPlayer, phase) {
@@ -1133,29 +1137,29 @@
       const typeL = working ? Math.sin(t * 28 + p) * 0.45 : Math.sin(t * 2.2 + p) * 0.06;
       const typeR = working ? Math.cos(t * 28 + p) * 0.45 : -Math.sin(t * 2.2 + p) * 0.06;
 
-      // Hoodie / Cultist Robe body
-      const bodyCol = isPlayer ? [0.14, 0.34, 0.56] : [0.34, 0.14, 0.48];
+      // Sleek tech hoodie / engineer jacket
+      const bodyCol = isPlayer ? [0.14, 0.36, 0.58] : [0.16, 0.38, 0.36];
       const trimEmissive = isPlayer
-        ? (working ? [0.15, 0.72, 0.95] : [0.04, 0.22, 0.32])
-        : (working ? [0.75, 0.28, 0.95] : [0.22, 0.08, 0.32]);
+        ? (working ? [0.18, 0.78, 1.0] : [0.04, 0.24, 0.34])
+        : (working ? [0.18, 0.92, 0.68] : [0.06, 0.28, 0.22]);
       push(this.meshes.cyl, [x, y + 0.38 + bounce, z], [0, rotY, 0], [0.42, 0.56, 0.36],
-        bodyCol, [0, 0, 0], 0.18, 0.65, 0, 0);
+        bodyCol, [0, 0, 0], 0.22, 0.58, 0, 0);
 
       // Head
       const hy = y + 0.84 + bounce;
       push(this.meshes.sphere, [x, hy, z], [working ? Math.sin(t * 14 + p) * 0.1 : 0, rotY, 0], [0.34, 0.34, 0.34],
         [0.86, 0.72, 0.6], [0, 0, 0], 0.05, 0.55, 0, 0);
 
-      // Glowing VR / Dev Visor facing forward (+Z in local rotY)
+      // Glowing AR / Dev Visor facing forward (+Z in local rotY)
       const vx = x + Math.sin(rotY) * 0.14;
       const vz = z + Math.cos(rotY) * 0.14;
       push(this.meshes.box, [vx, hy + 0.02, vz], [0, rotY, 0], [0.28, 0.1, 0.12],
-        [0.08, 0.1, 0.14], trimEmissive, 0.85, 0.15, 0, 0);
+        [0.08, 0.1, 0.14], trimEmissive, 0.88, 0.14, 0, 0);
 
-      // Hood / Headphones crown for cultists
+      // Noise-cancelling headphones for engineers (instead of cult hoods)
       if (!isPlayer) {
-        push(this.meshes.cone, [x, hy + 0.2, z], [0, rotY, 0], [0.36, 0.28, 0.36],
-          [0.26, 0.1, 0.38], [0, 0, 0], 0.15, 0.7, 0, 0);
+        push(this.meshes.torus, [x, hy + 0.1, z], [Math.PI * 0.5, rotY, 0], [0.22, 0.22, 0.18],
+          [0.18, 0.22, 0.28], [0.08, 0.45, 0.42], 0.8, 0.25, 0, 0);
       }
 
       // Left & Right typing arms
@@ -1201,16 +1205,20 @@
       const coreScale = 0.68 + activeCount * 0.055 + Math.min(this.prestigeTier, 5) * 0.04;
       const coreY = 1.75 + Math.sin(t * 2.1) * 0.14;
       const sacrificing = this.sacrificeBeamTimer > 0;
-      const coreCol = sacrificing ? [1.75, 0.45, 1.95] : (this.overclock ? [1.65, 1.05, 0.25] : [0.22, 1.05, 1.35]);
+      const hl = Math.max(0, Math.min(1, this.heatLevel || 0));
+      const thermalCol = hl < 0.5
+        ? [0.22 + hl * 1.9, 1.05 - hl * 0.2, 1.35 - hl * 1.7]
+        : [1.17 + (hl - 0.5) * 1.4, 0.95 - (hl - 0.5) * 1.4, 0.5 - (hl - 0.5) * 0.6];
+      const coreCol = sacrificing ? [0.35, 1.85, 1.45] : (this.overclock ? [1.65, 1.05, 0.25] : thermalCol);
       push(this.meshes.sphere, [0, coreY, 0], [t * 0.4, t * 0.7, 0], [coreScale, coreScale, coreScale],
         [0.12, 0.55, 0.72], coreCol, 0.2, 0.15, 4, 0.85);
       push(this.meshes.thinRing, [0, coreY, 0], [0.6 + t * 0.8 * oc, t * 0.6 * oc, 0.3], [coreScale * 2.15, coreScale * 2.15, coreScale * 2.15],
-        [0.85, 0.68, 0.32], sacrificing ? [1.65, 0.5, 1.9] : [0.95, 0.65, 0.16], 0.9, 0.2, 0, 0);
+        [0.85, 0.68, 0.32], sacrificing ? [0.35, 1.75, 1.35] : (hl > 0.7 ? [1.85, 0.42, 0.22] : [0.95, 0.65, 0.16]), 0.9, 0.2, 0, 0);
       if (sacrificing) {
         const beamH = 7.5;
-        const beamR = 0.35 + Math.sin(t * 24) * 0.1;
+        const beamR = 0.34 + Math.sin(t * 24) * 0.08;
         push(this.meshes.cyl, [0, beamH * 0.5, 0], [0, t * 4, 0], [beamR, beamH, beamR],
-          [0.85, 0.45, 1.0], [1.9, 0.7, 2.2], 0.1, 0.1, 4, 1.2);
+          [0.25, 0.95, 0.85], [0.35, 2.0, 1.65], 0.1, 0.1, 4, 1.2);
       }
       if (activeCount >= 3) {
         push(this.meshes.thinRing, [0, coreY, 0], [-0.5 - t * 0.65 * oc, -t * 0.9 * oc, 0.9], [coreScale * 2.65, coreScale * 2.65, coreScale * 2.65],

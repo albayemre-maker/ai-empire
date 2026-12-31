@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="description" content="AI Empire — Idle Cult & Data Center Tycoon in WebGL2 PBR." />
-  <title>AI Empire — Idle Data Center Tycoon</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2310141c'/%3E%3Cpolygon points='16,4 27,10.5 27,21.5 16,28 5,21.5 5,10.5' fill='none' stroke='%23f5a623' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%2322d3ee'/%3E%3C/svg%3E" />
+  <meta name="description" content="AI Empire — Data Center & Tokenomics Idle Tycoon in WebGL2 PBR." />
+  <title>AI Empire — Data Center Tycoon</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2310141c'/%3E%3Cpolygon points='16,4 27,10.5 27,21.5 16,28 5,21.5 5,10.5' fill='none' stroke='%2322d3ee' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%232ee59d'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -21,25 +21,25 @@
         </div>
         <div class="brand-titles">
           <h1>AI Empire</h1>
-          <div class="brand-sub" id="brand-sub-text">Garajdan Veri Merkezine</div>
+          <div class="brand-sub" id="brand-sub-text">Garajdan Hiper Veri Merkezine</div>
         </div>
       </div>
 
       <div class="currency-readout">
         <div class="metric-block">
-          <span class="metric-label" id="lbl-cash">Bütçe</span>
+          <span class="metric-label" id="lbl-cash">Bütçe ($)</span>
           <span class="metric-value tabular" id="val-cash">$4</span>
         </div>
         <div class="metric-block">
+          <span class="metric-label" id="lbl-tokens">🪙 $AI Token</span>
+          <span class="metric-value cyan tabular" id="val-tokens">0</span>
+        </div>
+        <div class="metric-block hide-xs">
           <span class="metric-label" id="lbl-rate">Otomatik</span>
           <span class="metric-value sm tabular" id="val-rate">$0/s</span>
         </div>
-        <div class="metric-block">
-          <span class="metric-label" id="lbl-cultists">Müritler</span>
-          <span class="metric-value cyan tabular" id="val-cultists">0</span>
-        </div>
         <div class="metric-block hide-xs">
-          <span class="metric-label" id="lbl-params">Çekirdek</span>
+          <span class="metric-label" id="lbl-params">Ağırlık (W)</span>
           <span class="metric-value gold tabular" id="val-params">0 (+0%)</span>
         </div>
       </div>
@@ -84,6 +84,13 @@
           <span class="obj-reward tabular" id="obj-reward">+$25</span>
         </button>
 
+        <!-- Compact Live Ops Telemetry Pill (Temp °C · Water · Eco/PR) -->
+        <button class="ops-mini-bar" id="ops-mini-bar" type="button" aria-label="Open Thermal and Eco Ops">
+          <span class="ops-chip temp-ok tabular" id="chip-temp">🌡️ 42°C</span>
+          <span class="ops-chip tabular" id="chip-water">💧 0.4 L/s</span>
+          <span class="ops-chip pr-ok tabular" id="chip-pr">🌱 100% PR</span>
+        </button>
+
         <div class="hud-pill-row">
           <div class="hud-pill">
             <span class="status-dot"></span>
@@ -110,7 +117,7 @@
         <div class="tut-body" id="tut-body"></div>
       </aside>
 
-      <!-- Slide-up / Side Drawer Sheet (Idle Cult Empire Style) -->
+      <!-- Slide-up / Side Management Drawer Sheet -->
       <section class="drawer-sheet" id="drawer-sheet" aria-label="Management Drawer">
         <div class="drawer-header">
           <div class="drawer-title-wrap">
@@ -145,20 +152,20 @@
             <span class="dock-lbl" id="dock-lbl-stations">İstasyonlar</span>
             <span class="dock-badge" id="badge-stations" style="display:none;">0</span>
           </button>
-          <button class="dock-btn" data-drawer="cultists" type="button">
-            <span class="dock-ico">🧙</span>
-            <span class="dock-lbl" id="dock-lbl-cultists">Müritler</span>
-            <span class="dock-badge" id="badge-cultists" style="display:none;">0</span>
+          <button class="dock-btn" data-drawer="team" type="button">
+            <span class="dock-ico">🧑‍💻</span>
+            <span class="dock-lbl" id="dock-lbl-team">Ekip</span>
+            <span class="dock-badge" id="badge-team" style="display:none;">0</span>
           </button>
-          <button class="dock-btn" data-drawer="altar" type="button">
-            <span class="dock-ico">🔥</span>
-            <span class="dock-lbl" id="dock-lbl-altar">Feda Et</span>
-            <span class="dock-badge" id="badge-altar" style="display:none;">!</span>
+          <button class="dock-btn" data-drawer="core" type="button">
+            <span class="dock-ico">⚙️</span>
+            <span class="dock-lbl" id="dock-lbl-core">Çekirdek</span>
+            <span class="dock-badge" id="badge-core" style="display:none;">!</span>
           </button>
-          <button class="dock-btn" data-drawer="boosts" type="button">
-            <span class="dock-ico">⚡</span>
-            <span class="dock-lbl" id="dock-lbl-boosts">Güçlendir</span>
-            <span class="dock-badge" id="badge-boosts" style="display:none;">0</span>
+          <button class="dock-btn" data-drawer="ops" type="button">
+            <span class="dock-ico">🌡️</span>
+            <span class="dock-lbl" id="dock-lbl-ops">Tesis & PR</span>
+            <span class="dock-badge" id="badge-ops" style="display:none;">0</span>
           </button>
         </nav>
       </div>
@@ -180,7 +187,7 @@
         </div>
         <div class="modal-actions">
           <button class="btn" id="btn-drone-claim" type="button">Nakit Al</button>
-          <button class="btn btn-ad" id="btn-drone-ad" type="button">▶ 3× Yatırım + 2 Mürit</button>
+          <button class="btn btn-ad" id="btn-drone-ad" type="button">▶ 3× + 25 $AI + 1 Dev</button>
         </div>
       </div>
     </div>
@@ -224,7 +231,7 @@
   <div class="modal-backdrop" id="modal-offline" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-header">
-        <h2 id="offline-modal-title">Müritler Çalışmaya Devam Etti</h2>
+        <h2 id="offline-modal-title">Mühendisler Çalışmaya Devam Etti</h2>
       </div>
       <div class="modal-body">
         <p style="font-size:14px;color:var(--text-secondary);" id="offline-sub"></p>
