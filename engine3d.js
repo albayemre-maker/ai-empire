@@ -782,53 +782,83 @@
       this._lastTs = 0;
       this.time = 0;
 
-      // Camera spherical orbit (clean isometric diorama map framing)
-      this.yaw = 0.14;
-      this.targetYaw = 0.14;
-      this.pitch = 0.56;
-      this.dist = 14.6;
-      this.targetDist = 14.6;
+      // Camera spherical orbit & smooth zone panning (starts focused on Zone 0: Garage)
+      this.yaw = 0.08;
+      this.targetYaw = 0.08;
+      this.pitch = 0.58;
+      this.dist = 10.2;
+      this.targetDist = 10.2;
       this.autoOrbit = false;
-      this.camTarget = [0, 0.55, 0.45];
+      this.camTarget = [-8.5, 0.55, 5.2];
+      this.targetCamTarget = [-8.5, 0.55, 5.2];
       this.shake = 0;
 
-      // Game visual state (10 tiers)
+      // Multi-zone overworld definitions (4 distinct islands connected by bridges)
+      this.unlockedZones = 1; // 1=Garage, 2=+GPU Valley, 3=+Cooling Park, 4=+Hyper DC & Core
+      this.zoneCenters = [
+        [-8.5, 0, 5.2],   // Zone 0: Garage & Merge Workshop
+        [0.0,  0, 4.4],   // Zone 1: GPU & Compute Valley
+        [8.6,  0, 2.6],   // Zone 2: Cooling & Data Park
+        [0.5,  0, -4.4]   // Zone 3: Hyper Data Center & A.R.I.A. Core
+      ];
+
+      // Game visual state
       this.tierLevels = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
       this.tierManagers = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
       this.overclock = false;
       this.prestigeTier = 0;
       this.droneActive = false;
-      this.dronePos = [0, 3.2, 0];
+      this.dronePos = [-8.5, 3.2, 5.2];
       this.droneScreen = { x: -100, y: -100, visible: false };
       this.playerWorkTimer = 0;
       this.sacrificeBeamTimer = 0;
       this.heatLevel = 0.15;
-      this.prLevel = 0.85;
-      this.playerHeadPos = [0, 1.65, 4.75];
+      this.prLevel = 0.95;
+
+      this.playerHeadPos = [-10.0, 1.65, 5.4];
       this.playerScreen = { x: -100, y: -100, visible: false };
       this.workerHeadPos = new Array(10).fill(null);
       this.workerScreens = Array.from({ length: 10 }, () => ({ x: -100, y: -100, visible: false }));
-      this.padScreens = Array.from({ length: 9 }, () => ({ x: -100, y: -100, visible: false }));
+      this.padScreens = Array.from({ length: 6 }, () => ({ x: -100, y: -100, visible: false }));
+      this.zoneScreens = Array.from({ length: 4 }, () => ({ x: -100, y: -100, visible: false }));
+      this.mergePos = [-6.8, 0, 5.0];
+      this.mergeScreen = { x: -100, y: -100, visible: false };
+      this.corePos = [0.5, 0, -4.6];
       this.coreScreen = { x: -100, y: -100, visible: false };
-      this.coolingPos = [4.65, 0, 3.35];
+      this.coolingPos = [10.2, 0, 2.2];
       this.coolingScreen = { x: -100, y: -100, visible: false };
 
-      // Shockwave pulses
       this.vfxRings = [];
-      this.floorPulse = [0, 0, 0, 0]; // x, radius, z, strength
+      this.floorPulse = [-8.5, 0, 5.2, 0];
 
-      // Pad 0 = Foreground Garage Laptop; Pads 1..8 = Horseshoe Data Center around Central Core
+      // 6 Building Pads distributed cleanly across the 4 separate zones:
+      // Pad 0: Garage Laptop (Zone 0)
+      // Pad 1: GPU Mining Rig (Zone 1)
+      // Pad 2: Liquid Immersion Rack (Zone 2)
+      // Pad 3: Edge Data Center (Zone 3)
+      // Pad 4: Autonomous Bot Foundry (Zone 1)
+      // Pad 5: Neural Megafactory (Zone 3)
       this.padPositions = [
-        [0, 0, 4.35, Math.PI * 0.5]
+        [-10.0, 0, 5.4, Math.PI],
+        [-1.5,  0, 4.5, 0.25],
+        [7.1,   0, 2.8, -0.3],
+        [-2.3,  0, -4.2, 0.2],
+        [1.7,   0, 4.3, -0.25],
+        [3.3,   0, -4.2, -0.2]
       ];
-      for (let i = 1; i < 9; i++) {
-        const frac = (i - 1) / 7;
-        const a = Math.PI * 0.90 + frac * Math.PI * 1.20;
-        const r = 5.05;
-        this.padPositions.push([Math.cos(a) * r, 0, Math.sin(a) * r, a]);
-      }
 
       this.initGL();
+    }
+
+    focusZone(zIdx) {
+      const c = this.zoneCenters[Math.max(0, Math.min(3, zIdx))];
+      this.targetCamTarget = [c[0], 0.55, c[2]];
+      this.targetDist = zIdx === 3 ? 11.4 : 10.2;
+    }
+
+    focusOverview() {
+      this.targetCamTarget = [0.0, 0.5, 1.5];
+      this.targetDist = 19.5;
     }
 
     initGL() {
@@ -1095,23 +1125,24 @@
     }
 
     triggerVFX(tierIndex, major) {
-      let x = 0, z = 0;
-      if (tierIndex >= 0 && tierIndex < 9) {
+      let x = this.corePos[0], z = this.corePos[2];
+      if (tierIndex >= 0 && tierIndex < this.padPositions.length) {
         x = this.padPositions[tierIndex][0];
         z = this.padPositions[tierIndex][2];
+      } else if (tierIndex === -2) {
+        x = this.mergePos[0]; z = this.mergePos[2];
+      } else if (tierIndex === -3) {
+        x = this.coolingPos[0]; z = this.coolingPos[2];
       }
       if (this.vfxRings.length > 5) this.vfxRings.shift();
       this.vfxRings.push({
-        x, z,
-        age: 0,
+        x, z, age: 0,
         dur: major ? 0.72 : 0.42,
         maxR: major ? 3.8 : 1.75,
         color: major ? [1.2, 0.85, 0.22] : [0.22, 0.92, 1.05]
       });
       this.floorPulse = [x, 0.2, z, major ? 1.0 : 0.5];
-      if (major) {
-        this.shake = Math.min(0.22, this.shake + 0.14);
-      }
+      if (major) this.shake = Math.min(0.14, this.shake + 0.08);
     }
 
     triggerPlayerWork() {
@@ -1121,7 +1152,7 @@
 
     triggerSacrifice() {
       this.sacrificeBeamTimer = 1.65;
-      this.shake = Math.min(0.28, this.shake + 0.2);
+      this.shake = Math.min(0.18, this.shake + 0.12);
       this.triggerVFX(-1, true);
     }
 
@@ -1131,6 +1162,7 @@
       this.overclock = state.overclock;
       this.prestigeTier = state.prestigeTier;
       this.droneActive = state.droneActive;
+      if (typeof state.unlockedZones === "number") this.unlockedZones = state.unlockedZones;
       if (typeof state.heatLevel === "number") this.heatLevel = state.heatLevel;
       if (typeof state.prLevel === "number") this.prLevel = state.prLevel;
     }
@@ -1177,281 +1209,208 @@
       return [x, hy + 0.45, z];
     }
 
-    /* Assemble all 3D draw items for current frame */
+    /* Assemble all 3D draw items for 4-Zone Bridged Overworld */
     buildDrawList() {
       const items = [];
       const t = this.time;
       const oc = this.overclock ? 1.65 : 1.0;
+      const uz = this.unlockedZones || 1;
+      const hl = Math.max(0, Math.min(1, this.heatLevel || 0));
 
       const push = (mesh, pos, rot, scale, albedo, emissive, metal, rough, matType, sss) => {
         items.push({
-          mesh,
-          model: mat4TRS(pos, rot, scale),
-          albedo,
-          emissive: emissive || [0, 0, 0],
-          metal: metal ?? 0.5,
-          rough: rough ?? 0.4,
-          matType: matType || 0,
-          sss: sss || 0
+          mesh, model: mat4TRS(pos, rot, scale),
+          albedo, emissive: emissive || [0, 0, 0],
+          metal: metal ?? 0.5, rough: rough ?? 0.4, matType: matType || 0, sss: sss || 0
         });
       };
 
-      // 1. Main Facility Floor
-      push(this.meshes.disc, [0, 0, 0], [0, 0, 0], [26, 1, 26], [0.11, 0.14, 0.19], [0, 0, 0], 0.28, 0.42, 1, 0);
+      // 1. Overworld Base Ground (Dark ocean/grid valley beneath the 4 elevated campus zones)
+      push(this.meshes.disc, [0, -0.22, 1.0], [0, 0, 0], [36, 1, 36], [0.06, 0.09, 0.14], [0, 0, 0], 0.2, 0.5, 1, 0);
 
-      // 2. Central Immersion Cooling Pool & Sacrifice Altar
-      push(this.meshes.disc, [0, 0.025, 0], [0, 0, 0], [2.25, 1, 2.25], [0.06, 0.18, 0.28], [0, 0, 0], 0.15, 0.06, 2, 0);
-      push(this.meshes.torus, [0, 0.06, 0], [0, 0, 0], [4.55, 0.9, 4.55], [0.28, 0.33, 0.4], [0, 0, 0], 0.85, 0.26, 0, 0);
-
-      // 3. Central AI Singularity Pedestal & Levitating Core
-      push(this.meshes.hex, [0, 0.45, 0], [0, t * 0.12, 0], [1.9, 0.9, 1.9], [0.2, 0.24, 0.3], [0, 0, 0], 0.78, 0.32, 0, 0);
-      const activeCount = this.tierLevels.reduce((acc, lv) => acc + (lv > 0 ? 1 : 0), 0);
-      const coreScale = 0.68 + activeCount * 0.055 + Math.min(this.prestigeTier, 5) * 0.04;
-      const coreY = 1.75 + Math.sin(t * 2.1) * 0.14;
-      const sacrificing = this.sacrificeBeamTimer > 0;
-      const hl = Math.max(0, Math.min(1, this.heatLevel || 0));
-      const thermalCol = hl < 0.5
-        ? [0.22 + hl * 1.9, 1.05 - hl * 0.2, 1.35 - hl * 1.7]
-        : [1.17 + (hl - 0.5) * 1.4, 0.95 - (hl - 0.5) * 1.4, 0.5 - (hl - 0.5) * 0.6];
-      const coreCol = sacrificing ? [0.35, 1.85, 1.45] : (this.overclock ? [1.65, 1.05, 0.25] : thermalCol);
-      push(this.meshes.sphere, [0, coreY, 0], [t * 0.4, t * 0.7, 0], [coreScale, coreScale, coreScale],
-        [0.12, 0.55, 0.72], coreCol, 0.2, 0.15, 4, 0.85);
-      push(this.meshes.thinRing, [0, coreY, 0], [0.6 + t * 0.8 * oc, t * 0.6 * oc, 0.3], [coreScale * 2.15, coreScale * 2.15, coreScale * 2.15],
-        [0.85, 0.68, 0.32], sacrificing ? [0.35, 1.75, 1.35] : (hl > 0.7 ? [1.85, 0.42, 0.22] : [0.95, 0.65, 0.16]), 0.9, 0.2, 0, 0);
-      if (sacrificing) {
-        const beamH = 7.5;
-        const beamR = 0.34 + Math.sin(t * 24) * 0.08;
-        push(this.meshes.cyl, [0, beamH * 0.5, 0], [0, t * 4, 0], [beamR, beamH, beamR],
-          [0.25, 0.95, 0.85], [0.35, 2.0, 1.65], 0.1, 0.1, 4, 1.2);
-      }
-      if (activeCount >= 3) {
-        push(this.meshes.thinRing, [0, coreY, 0], [-0.5 - t * 0.65 * oc, -t * 0.9 * oc, 0.9], [coreScale * 2.65, coreScale * 2.65, coreScale * 2.65],
-          [0.35, 0.85, 0.98], [0.16, 0.75, 0.95], 0.88, 0.22, 0, 0);
-      }
-
-      // 4. Machine Pads (Pad 0 = Foreground Garage, Pads 1..8 = Data Center Horseshoe)
-      for (let i = 0; i < 9; i++) {
-        const lv = this.tierLevels[i] || 0;
-        const mgr = this.tierManagers[i] || 0;
-        const [px, , pz, ang] = this.padPositions[i];
-        const rotY = i === 0 ? Math.PI : (-ang + Math.PI * 0.5);
-        push(this.meshes.hex, [px, 0.08, pz], [0, rotY, 0], [i === 0 ? 2.45 : 2.05, 0.16, i === 0 ? 2.45 : 2.05],
-          lv > 0 ? [0.22, 0.26, 0.33] : [0.13, 0.15, 0.19],
-          lv > 0 ? [0.04, 0.14, 0.2] : [0, 0, 0], 0.72, 0.36, 0, 0);
-
-        if (lv <= 0) {
-          this.workerHeadPos[i] = null;
-          continue;
+      // Helper for elevated island terrace with glowing rim
+      const drawZoneIsland = (cx, cz, sx, sz, col, rimEmissive, unlocked) => {
+        const baseCol = unlocked ? col : [0.09, 0.11, 0.15];
+        const rimCol = unlocked ? rimEmissive : [0.04, 0.05, 0.08];
+        push(this.meshes.box, [cx, 0.0, cz], [0, 0, 0], [sx, 0.36, sz], baseCol, [0, 0, 0], 0.25, 0.62, 0, 0);
+        push(this.meshes.box, [cx, 0.2, cz], [0, 0, 0], [sx + 0.14, 0.06, sz + 0.14], [0.18, 0.22, 0.3], rimCol, 0.75, 0.3, 0, 0);
+        if (!unlocked) {
+          // Locked construction barrier posts + pulsing amber lock beacon
+          push(this.meshes.cyl, [cx, 0.75, cz], [0, t * 0.8, 0], [0.55, 0.9, 0.55], [0.18, 0.2, 0.26], [0.55, 0.35, 0.06], 0.7, 0.35, 0, 0);
+          push(this.meshes.thinRing, [cx, 1.3 + Math.sin(t * 2.5) * 0.08, cz], [0.3, t * 1.4, 0], [1.1, 1.1, 1.1], [0.85, 0.6, 0.2], [0.9, 0.58, 0.12], 0.8, 0.25, 0, 0);
         }
-        const growth = 1.0 + Math.min(Math.log10(lv + 1) * 0.13, 0.34);
+      };
 
-        if (i === 0) {
-          // Tier 0: Cozy Garage Desk, Laptop, Second "Dizi/Netflix" Monitor, Coffee Mug & Player Character!
-          const working = this.playerWorkTimer > 0 || mgr > 0;
-          // Desk top & legs
-          push(this.meshes.box, [px, 0.56, pz - 0.18], [0, 0, 0], [1.75, 0.1, 0.88], [0.38, 0.26, 0.18], [0, 0, 0], 0.12, 0.68, 0, 0);
-          push(this.meshes.box, [px - 0.72, 0.28, pz - 0.18], [0, 0, 0], [0.1, 0.5, 0.76], [0.24, 0.27, 0.32], [0, 0, 0], 0.75, 0.35, 0, 0);
-          push(this.meshes.box, [px + 0.72, 0.28, pz - 0.18], [0, 0, 0], [0.1, 0.5, 0.76], [0.24, 0.27, 0.32], [0, 0, 0], 0.75, 0.35, 0, 0);
-          // Main Laptop (glows bright cyan when typing!)
-          const scrGlow = working ? [0.35, 1.35, 1.65] : [0.12, 0.55, 0.75];
-          push(this.meshes.box, [px, 0.64, pz - 0.12], [0, 0, 0], [0.76, 0.04, 0.5], [0.18, 0.2, 0.25], [0, 0, 0], 0.8, 0.3, 0, 0);
-          push(this.meshes.box, [px, 0.92, pz - 0.36], [-0.18, 0, 0], [0.76 * growth, 0.48 * growth, 0.05], [0.12, 0.16, 0.22], scrGlow, 0.3, 0.18, 0, 0);
-          // Side "Dizi / Stream" Monitor (subtle warm pink/red screen)
-          push(this.meshes.box, [px + 0.58, 0.9, pz - 0.28], [-0.12, -0.35, 0], [0.46, 0.34, 0.04], [0.15, 0.12, 0.18], [0.95, 0.22, 0.42], 0.3, 0.2, 0, 0);
-          // Coffee Mug
-          push(this.meshes.cyl, [px - 0.58, 0.68, pz - 0.05], [0, 0, 0], [0.14, 0.16, 0.14], [0.95, 0.85, 0.65], [0, 0, 0], 0.1, 0.3, 0, 0);
-          // Chair + Player Character sitting in front of desk facing the laptop (-Z)
-          push(this.meshes.box, [px, 0.34, pz + 0.58], [0, 0, 0], [0.5, 0.08, 0.46], [0.18, 0.2, 0.26], [0, 0, 0], 0.4, 0.5, 0, 0);
-          this.playerHeadPos = this.drawCharacter(push, px, 0.36, pz + 0.52, Math.PI, t, working, true, 0);
-          this.workerHeadPos[0] = this.playerHeadPos;
-        } else if (i === 1) {
-          // Tier 1: GPU Mining Rig with 3 spinning fans
-          push(this.meshes.box, [px, 0.75, pz], [0, rotY, 0], [1.5, 1.12 * growth, 0.66], [0.22, 0.25, 0.3], [0, 0, 0], 0.82, 0.3, 0, 0);
-          push(this.meshes.box, [px, 1.36 * growth, pz], [0, rotY, 0], [1.36, 0.1, 0.52], [0.76, 0.44, 0.22], [0.65, 0.32, 0.06], 0.92, 0.22, 0, 0);
-          for (let f = -1; f <= 1; f++) {
-            const ox = Math.cos(rotY) * f * 0.44;
-            const oz = -Math.sin(rotY) * f * 0.44;
-            const fx = px + ox + Math.sin(rotY) * 0.35;
-            const fz = pz + oz + Math.cos(rotY) * 0.35;
-            push(this.meshes.cyl, [fx, 0.76, fz], [Math.PI * 0.5, rotY, t * 7.5 * oc + f], [0.34, 0.08, 0.34],
-              [0.32, 0.36, 0.42], [0.15, 0.72, 0.9], 0.85, 0.25, 0, 0);
-          }
-        } else if (i === 2) {
-          // Tier 2: Liquid Immersion Rack (Subsurface Scattering!)
-          push(this.meshes.box, [px, 0.28, pz], [0, rotY, 0], [1.4, 0.24, 1.05], [0.25, 0.3, 0.36], [0, 0, 0], 0.85, 0.28, 0, 0);
-          for (let c = -1; c <= 1; c += 2) {
-            const ox = Math.cos(rotY) * c * 0.36;
-            const oz = -Math.sin(rotY) * c * 0.36;
-            push(this.meshes.cyl, [px + ox, 1.05 * growth, pz + oz], [0, 0, 0], [0.5, 1.32 * growth, 0.5],
-              [0.14, 0.78, 0.92], [0.18, 0.82, 1.05], 0.12, 0.1, 4, 1.1);
-            push(this.meshes.cyl, [px + ox, 1.72 * growth, pz + oz], [0, 0, 0], [0.58, 0.14, 0.58],
-              [0.32, 0.36, 0.42], [0, 0, 0], 0.9, 0.24, 0, 0);
-          }
-        } else if (i === 3) {
-          // Tier 3: Edge Data Center (Twin Brushed Steel Server Monoliths)
-          for (let s = -1; s <= 1; s += 2) {
-            const ox = Math.cos(rotY) * s * 0.42;
-            const oz = -Math.sin(rotY) * s * 0.42;
-            push(this.meshes.box, [px + ox, 1.25 * growth, pz + oz], [0, rotY, 0], [0.64, 2.15 * growth, 0.82],
-              [0.16, 0.2, 0.26], [0, 0, 0], 0.84, 0.28, 3, 0);
-          }
-        } else if (i === 4) {
-          // Tier 4: Autonomous Foundry (Articulated Robotic Arm)
-          push(this.meshes.cyl, [px, 0.4, pz], [0, 0, 0], [0.92, 0.48, 0.92], [0.28, 0.32, 0.38], [0, 0, 0], 0.82, 0.32, 0, 0);
-          const armSwing = Math.sin(t * 1.9 * oc) * 0.55;
-          push(this.meshes.box, [px, 1.12, pz], [armSwing * 0.4, rotY + armSwing, 0], [0.24, 1.12, 0.24],
-            [0.86, 0.58, 0.16], [0.18, 0.08, 0.0], 0.72, 0.32, 0, 0);
-          const tipX = px + Math.sin(rotY + armSwing) * 0.52;
-          const tipZ = pz + Math.cos(rotY + armSwing) * 0.52;
-          push(this.meshes.sphere, [tipX, 1.64 + Math.cos(t * 3.8 * oc) * 0.12, tipZ], [0, 0, 0], [0.28, 0.28, 0.28],
-            [0.95, 0.85, 0.4], [1.6, 1.1, 0.28], 0.2, 0.18, 4, 0.7);
-        } else if (i === 5) {
-          // Tier 5: Neural Megafactory (Triple Tensor Pillars + Rotating Synapse Crown)
-          push(this.meshes.hex, [px, 0.3, pz], [0, 0, 0], [1.55, 0.32, 1.55], [0.22, 0.26, 0.32], [0, 0, 0], 0.85, 0.28, 0, 0);
-          for (let p = 0; p < 3; p++) {
-            const pa = rotY + (p / 3) * Math.PI * 2;
-            const tx = px + Math.cos(pa) * 0.44;
-            const tz = pz + Math.sin(pa) * 0.44;
-            push(this.meshes.box, [tx, 1.15 * growth, tz], [0, pa, 0], [0.34, 1.7 * growth, 0.34],
-              [0.18, 0.22, 0.28], [0, 0, 0], 0.86, 0.24, 3, 0);
-          }
-          push(this.meshes.thinRing, [px, 1.95 * growth, pz], [0.2, t * 1.8 * oc, 0], [1.45, 1.45, 1.45],
-            [0.95, 0.72, 0.25], [1.45, 0.92, 0.2], 0.9, 0.18, 0, 0);
-        } else if (i === 6) {
-          // Tier 6: Tokamak Fusion Core (Levitating SSS Plasma Torus + Magnetic Coils)
-          push(this.meshes.hex, [px, 0.35, pz], [0, 0, 0], [1.3, 0.42, 1.3], [0.24, 0.27, 0.33], [0, 0, 0], 0.88, 0.26, 0, 0);
-          const ty = 1.45 + Math.sin(t * 2.5) * 0.1;
-          push(this.meshes.torus, [px, ty, pz], [0.35, t * 1.4 * oc, 0.2], [1.3 * growth, 1.3 * growth, 1.3 * growth],
-            [1.0, 0.48, 0.12], [1.95, 0.92, 0.22], 0.15, 0.18, 4, 1.2);
-          push(this.meshes.thinRing, [px, ty, pz], [Math.PI * 0.5, t * 2.1 * oc, 0], [1.7 * growth, 1.7 * growth, 1.7 * growth],
-            [0.62, 0.68, 0.76], [0.2, 0.65, 0.85], 0.92, 0.2, 0, 0);
-        } else if (i === 7) {
-          // Tier 7: Lunar Orbital Uplink Spire + Rotating Dish
-          push(this.meshes.cone, [px, 1.25 * growth, pz], [0, 0, 0], [0.82, 2.25 * growth, 0.82], [0.3, 0.35, 0.42], [0, 0, 0], 0.88, 0.28, 0, 0);
-          push(this.meshes.torus, [px, 2.3 * growth, pz], [0.55, t * 1.1 * oc, 0], [1.15, 1.15, 1.15],
-            [0.78, 0.84, 0.9], [0.22, 0.86, 1.1], 0.86, 0.2, 0, 0);
-          push(this.meshes.sphere, [px, 2.5 * growth, pz], [0, 0, 0], [0.32, 0.32, 0.32],
-            [0.4, 0.9, 1.0], [0.45, 1.45, 1.85], 0.2, 0.15, 4, 0.8);
-        } else if (i === 8) {
-          // Tier 8: Quantum Singularity (Levitating Cryogenic Cube + 4 Pylons)
-          const qy = 1.55 + Math.sin(t * 2.8) * 0.18;
-          push(this.meshes.box, [px, qy, pz], [t * 0.9 * oc, t * 1.3 * oc, 0.4], [0.76 * growth, 0.76 * growth, 0.76 * growth],
-            [0.14, 0.62, 0.85], [0.28, 1.25, 1.75], 0.92, 0.12, 4, 1.0);
-          for (let q = 0; q < 4; q++) {
-            const qa = rotY + q * Math.PI * 0.5 + Math.PI * 0.25;
-            push(this.meshes.cyl, [px + Math.cos(qa) * 0.62, 0.85, pz + Math.sin(qa) * 0.62], [0, 0, 0], [0.16, 1.45, 0.16],
-              [0.26, 0.32, 0.4], [0.1, 0.45, 0.65], 0.9, 0.22, 0, 0);
-          }
-        }
-
-        // Animated 3D Cultist Worker standing in front of automated station (facing machine)
-        if (i >= 1 && mgr > 0) {
-          const wx = px - Math.sin(rotY) * 1.12;
-          const wz = pz - Math.cos(rotY) * 1.12;
-          this.workerHeadPos[i] = this.drawCharacter(push, wx, 0.16, wz, rotY, t, true, false, i * 1.37);
-        } else if (i >= 1) {
-          this.workerHeadPos[i] = null;
-        }
-      }
-
-      // 4b. Dedicated 3D Cooling Tower & Eco Hub (interactive on map)
-      {
-        const [cx, , cz] = this.coolingPos;
-        const hl = Math.max(0, Math.min(1, this.heatLevel || 0));
-        const ringCol = hl > 0.7 ? [1.85, 0.42, 0.25] : [0.18, 1.05, 1.35];
-        push(this.meshes.hex, [cx, 0.08, cz], [0, 0, 0], [1.9, 0.16, 1.9], [0.16, 0.22, 0.28], [0.02, 0.12, 0.18], 0.7, 0.35, 0, 0);
-        push(this.meshes.cyl, [cx, 0.62, cz], [0, 0, 0], [1.05, 1.05, 1.05], [0.22, 0.32, 0.4], [0, 0, 0], 0.78, 0.28, 0, 0);
-        push(this.meshes.cyl, [cx, 1.24, cz], [0, t * (2.5 + hl * 4.5), 0], [0.82, 0.28, 0.82], [0.18, 0.56, 0.68], ringCol, 0.35, 0.2, 4, 0.9);
-        push(this.meshes.thinRing, [cx, 1.48 + Math.sin(t * 2.4) * 0.08, cz], [0.2, t * (1.8 + hl * 3), 0], [1.22, 1.22, 1.22], [0.4, 0.85, 0.95], ringCol, 0.85, 0.2, 0, 0);
-        // Cooling water pipe to central pool
-        const angC = Math.atan2(cx, cz);
-        const lenC = Math.hypot(cx, cz) - 2.2;
-        push(this.meshes.box, [cx * 0.55, 0.06, cz * 0.55], [0, angC, 0], [0.22, 0.08, lenC], [0.14, 0.26, 0.34], [0.06, 0.45, 0.65], 0.7, 0.3, 0, 0);
-      }
-
-      // 4c. Glowing Fiber-Optic Campus Pathways & Walking 3D Engineers / Data Packets
-      for (let i = 0; i < 9; i++) {
-        if ((this.tierLevels[i] || 0) <= 0) continue;
-        const [px, , pz] = this.padPositions[i];
-        const ang = Math.atan2(px, pz);
-        const dist = Math.hypot(px, pz);
-        const segLen = Math.max(0.5, dist - 2.3);
-        const active = (this.tierManagers[i] || 0) > 0 || (i === 0 && this.playerWorkTimer > 0);
-        // Pathway conduit
-        push(this.meshes.box, [px * 0.54, 0.04, pz * 0.54], [0, ang, 0], [0.24, 0.05, segLen],
-          [0.14, 0.19, 0.26], active ? [0.08, 0.52, 0.68] : [0.03, 0.14, 0.2], 0.75, 0.32, 0, 0);
-        // Glowing data packet zipping from station to Core
+      // Helper for glowing bridge connecting two zones
+      const drawBridge = (ax, az, bx, bz, active) => {
+        const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
+        const ang = Math.atan2(bx - ax, bz - az);
+        const len = Math.max(1, Math.hypot(bx - ax, bz - az) - 3.2);
+        push(this.meshes.box, [mx, 0.08, mz], [0, ang, 0], [1.05, 0.14, len],
+          active ? [0.16, 0.22, 0.3] : [0.09, 0.11, 0.15],
+          active ? [0.04, 0.22, 0.32] : [0, 0, 0], 0.6, 0.38, 0, 0);
         if (active) {
-          const frac = ((t * 0.45 + i * 0.29) % 1);
-          const u = 0.85 - frac * 0.62;
-          push(this.meshes.box, [px * u, 0.16, pz * u], [0, ang + t * 3, 0], [0.2, 0.14, 0.2],
+          const frac = (t * 0.38) % 1;
+          const px = ax + (bx - ax) * (0.22 + frac * 0.56);
+          const pz = az + (bz - az) * (0.22 + frac * 0.56);
+          push(this.meshes.box, [px, 0.26, pz], [0, ang + t * 3, 0], [0.22, 0.16, 0.22],
             [0.3, 0.95, 1.0], [0.35, 1.5, 1.8], 0.4, 0.2, 4, 0.8);
         }
-        // Walking 3D Courier strolling between Core and station when automated
-        if (i >= 1 && (this.tierManagers[i] || 0) > 0 && i <= 5) {
-          const wave = Math.sin(t * 0.62 + i * 1.9);
-          const u = 0.55 + wave * 0.26;
-          const dir = Math.cos(t * 0.62 + i * 1.9) >= 0 ? ang : ang + Math.PI;
-          const sideX = Math.cos(ang) * 0.42;
-          const sideZ = -Math.sin(ang) * 0.42;
-          const cx = px * u + sideX;
-          const cz = pz * u + sideZ;
-          this.drawCharacter(push, cx, 0.06, cz, dir, t, true, false, i * 2.1);
+      };
+
+      // ==================== ZONE 0: GARAJ & MERGE ATÖLYESİ (Always Unlocked) ====================
+      drawZoneIsland(-8.5, 5.2, 6.2, 4.8, [0.16, 0.20, 0.25], [0.08, 0.45, 0.62], true);
+      // Garage back wall + warm neon header strip
+      push(this.meshes.box, [-8.5, 1.05, 3.05], [0, 0, 0], [5.8, 1.7, 0.22], [0.14, 0.16, 0.22], [0, 0, 0], 0.3, 0.65, 0, 0);
+      push(this.meshes.box, [-8.5, 1.78, 3.2], [0, 0, 0], [4.2, 0.12, 0.08], [0.2, 0.9, 1.0], [0.25, 1.25, 1.55], 0.4, 0.2, 0, 0);
+
+      // Pad 0: Garage Laptop Desk + Pink Dizi Monitor + Coffee + Player Dev
+      {
+        const [px, , pz] = this.padPositions[0];
+        const working = this.playerWorkTimer > 0 || (this.tierManagers[0] || 0) > 0;
+        const lv = this.tierLevels[0] || 1;
+        const g = 1 + Math.min(0.28, Math.log10(lv + 1) * 0.12);
+        push(this.meshes.box, [px, 0.62, pz - 0.18], [0, 0, 0], [1.75, 0.1, 0.88], [0.38, 0.26, 0.18], [0, 0, 0], 0.12, 0.68, 0, 0);
+        push(this.meshes.box, [px - 0.72, 0.38, pz - 0.18], [0, 0, 0], [0.1, 0.46, 0.76], [0.24, 0.27, 0.32], [0, 0, 0], 0.75, 0.35, 0, 0);
+        push(this.meshes.box, [px + 0.72, 0.38, pz - 0.18], [0, 0, 0], [0.1, 0.46, 0.76], [0.24, 0.27, 0.32], [0, 0, 0], 0.75, 0.35, 0, 0);
+        const scrGlow = working ? [0.35, 1.35, 1.65] : [0.12, 0.55, 0.75];
+        push(this.meshes.box, [px, 0.70, pz - 0.12], [0, 0, 0], [0.76, 0.04, 0.5], [0.18, 0.2, 0.25], [0, 0, 0], 0.8, 0.3, 0, 0);
+        push(this.meshes.box, [px, 0.98, pz - 0.36], [-0.18, 0, 0], [0.76 * g, 0.48 * g, 0.05], [0.12, 0.16, 0.22], scrGlow, 0.3, 0.18, 0, 0);
+        push(this.meshes.box, [px + 0.58, 0.96, pz - 0.28], [-0.12, -0.35, 0], [0.46, 0.34, 0.04], [0.15, 0.12, 0.18], [0.95, 0.22, 0.42], 0.3, 0.2, 0, 0);
+        push(this.meshes.cyl, [px - 0.58, 0.74, pz - 0.05], [0, 0, 0], [0.14, 0.16, 0.14], [0.95, 0.85, 0.65], [0, 0, 0], 0.1, 0.3, 0, 0);
+        push(this.meshes.box, [px, 0.42, pz + 0.58], [0, 0, 0], [0.5, 0.08, 0.46], [0.18, 0.2, 0.26], [0, 0, 0], 0.4, 0.5, 0, 0);
+        this.playerHeadPos = this.drawCharacter(push, px, 0.44, pz + 0.52, Math.PI, t, working, true, 0);
+        this.workerHeadPos[0] = this.playerHeadPos;
+      }
+
+      // 3D Merge Workshop Table (Zone 0 right side — glowing holographic merge bench!)
+      {
+        const [mx, , mz] = this.mergePos;
+        push(this.meshes.box, [mx, 0.52, mz], [0, 0, 0], [1.75, 0.62, 1.35], [0.16, 0.2, 0.28], [0, 0, 0], 0.72, 0.35, 0, 0);
+        push(this.meshes.box, [mx, 0.86, mz], [0, 0, 0], [1.52, 0.06, 1.12], [0.1, 0.35, 0.48], [0.14, 0.85, 0.95], 0.4, 0.18, 0, 0);
+        const cubeY = 1.24 + Math.sin(t * 2.6) * 0.1;
+        push(this.meshes.box, [mx, cubeY, mz], [t * 0.9, t * 1.2, 0.3], [0.36, 0.36, 0.36], [0.95, 0.75, 0.22], [1.45, 0.95, 0.2], 0.85, 0.2, 4, 0.8);
+      }
+
+      // ==================== ZONE 1: GPU & ENERJİ VADİSİ ====================
+      drawBridge(-8.5, 5.2, 0.0, 4.4, uz >= 2);
+      drawZoneIsland(0.0, 4.4, 6.4, 4.8, [0.17, 0.19, 0.24], [0.55, 0.38, 0.08], uz >= 2);
+      if (uz >= 2) {
+        // Pad 1: GPU Mining Rig
+        const [px, , pz] = this.padPositions[1];
+        const lv1 = this.tierLevels[1] || 0;
+        push(this.meshes.hex, [px, 0.24, pz], [0, 0, 0], [1.9, 0.12, 1.9], [0.22, 0.26, 0.32], [0.06, 0.16, 0.22], 0.7, 0.35, 0, 0);
+        if (lv1 > 0) {
+          const g = 1 + Math.min(0.3, Math.log10(lv1 + 1) * 0.12);
+          push(this.meshes.box, [px, 0.86, pz], [0, 0.2, 0], [1.55, 1.1 * g, 0.72], [0.22, 0.25, 0.3], [0, 0, 0], 0.82, 0.3, 0, 0);
+          push(this.meshes.box, [px, 1.46 * g, pz], [0, 0.2, 0], [1.4, 0.12, 0.56], [0.82, 0.52, 0.2], [0.85, 0.48, 0.08], 0.9, 0.22, 0, 0);
+          for (let f = -1; f <= 1; f++) {
+            push(this.meshes.cyl, [px + f * 0.44, 0.86, pz + 0.38], [Math.PI * 0.5, 0.2, t * 8 * oc + f], [0.34, 0.08, 0.34],
+              [0.32, 0.36, 0.42], [0.18, 0.78, 0.95], 0.85, 0.25, 0, 0);
+          }
+          if ((this.tierManagers[1] || 0) > 0) {
+            this.workerHeadPos[1] = this.drawCharacter(push, px, 0.28, pz + 1.15, Math.PI, t, true, false, 1.2);
+          } else this.workerHeadPos[1] = null;
+        }
+        // Pad 4: Autonomous Bot Foundry
+        const [bx, , bz] = this.padPositions[4];
+        const lv4 = this.tierLevels[4] || 0;
+        push(this.meshes.hex, [bx, 0.24, bz], [0, 0, 0], [1.9, 0.12, 1.9], [0.22, 0.26, 0.32], [0.06, 0.16, 0.22], 0.7, 0.35, 0, 0);
+        if (lv4 > 0) {
+          push(this.meshes.cyl, [bx, 0.54, bz], [0, 0, 0], [0.95, 0.48, 0.95], [0.28, 0.32, 0.38], [0, 0, 0], 0.82, 0.32, 0, 0);
+          const sw = Math.sin(t * 2.0) * 0.55;
+          push(this.meshes.box, [bx, 1.24, bz], [sw * 0.4, sw, 0], [0.26, 1.15, 0.26], [0.88, 0.6, 0.16], [0.25, 0.12, 0], 0.72, 0.32, 0, 0);
+          push(this.meshes.sphere, [bx + Math.sin(sw) * 0.5, 1.78, bz + Math.cos(sw) * 0.5], [0, 0, 0], [0.3, 0.3, 0.3], [0.95, 0.85, 0.4], [1.6, 1.1, 0.28], 0.2, 0.18, 4, 0.7);
+          if ((this.tierManagers[4] || 0) > 0) {
+            this.workerHeadPos[4] = this.drawCharacter(push, bx, 0.28, bz + 1.15, Math.PI, t, true, false, 4.1);
+          } else this.workerHeadPos[4] = null;
         }
       }
 
-      // 4d. 3D Eco Protesters with Picket Signs when PR drops below 80%
-      if ((this.prLevel || 1) < 0.80) {
-        const count = this.prLevel < 0.60 ? 3 : 2;
-        for (let p = 0; p < count; p++) {
-          const ex = -5.6 + p * 0.85;
-          const ez = 3.8 + (p % 2) * 0.55;
-          const bob = Math.abs(Math.sin(t * 6.5 + p * 1.4)) * 0.12;
-          // Protester body & head
-          push(this.meshes.cyl, [ex, 0.36 + bob, ez], [0, 0.5, 0], [0.36, 0.5, 0.32], [0.55, 0.22, 0.14], [0, 0, 0], 0.15, 0.7, 0, 0);
-          push(this.meshes.sphere, [ex, 0.76 + bob, ez], [0, 0, 0], [0.3, 0.3, 0.3], [0.85, 0.7, 0.58], [0, 0, 0], 0.05, 0.6, 0, 0);
-          // Picket sign pole & glowing orange/red placard
-          push(this.meshes.cyl, [ex + 0.22, 0.9 + bob, ez], [0, 0, 0], [0.05, 1.1, 0.05], [0.5, 0.4, 0.3], [0, 0, 0], 0.2, 0.7, 0, 0);
-          push(this.meshes.box, [ex + 0.22, 1.45 + bob, ez], [0, 0.4, Math.sin(t * 5 + p) * 0.08], [0.62, 0.38, 0.06],
-            [0.95, 0.32, 0.18], [1.4, 0.38, 0.15], 0.2, 0.4, 0, 0);
+      // ==================== ZONE 2: SOĞUTMA & VERİ PARKI ====================
+      drawBridge(0.0, 4.4, 8.6, 2.6, uz >= 3);
+      drawZoneIsland(8.6, 2.6, 6.4, 5.0, [0.12, 0.21, 0.25], [0.1, 0.62, 0.78], uz >= 3);
+      if (uz >= 3) {
+        // Real Water Caustics Pool inside Cooling Park!
+        push(this.meshes.disc, [8.6, 0.24, 2.6], [0, 0, 0], [1.95, 1, 1.95], [0.05, 0.22, 0.32], [0, 0, 0], 0.15, 0.06, 2, 0);
+        // Pad 2: Liquid Immersion Rack
+        const [lx, , lz] = this.padPositions[2];
+        const lv2 = this.tierLevels[2] || 0;
+        push(this.meshes.hex, [lx, 0.24, lz], [0, 0, 0], [1.85, 0.12, 1.85], [0.22, 0.26, 0.32], [0.04, 0.18, 0.24], 0.7, 0.35, 0, 0);
+        if (lv2 > 0) {
+          const g = 1 + Math.min(0.3, Math.log10(lv2 + 1) * 0.12);
+          for (let c = -1; c <= 1; c += 2) {
+            push(this.meshes.cyl, [lx + c * 0.38, 1.05 * g, lz], [0, 0, 0], [0.5, 1.3 * g, 0.5], [0.14, 0.78, 0.92], [0.18, 0.85, 1.1], 0.12, 0.1, 4, 1.1);
+            push(this.meshes.cyl, [lx + c * 0.38, 1.72 * g, lz], [0, 0, 0], [0.58, 0.14, 0.58], [0.32, 0.36, 0.42], [0, 0, 0], 0.9, 0.24, 0, 0);
+          }
+          if ((this.tierManagers[2] || 0) > 0) {
+            this.workerHeadPos[2] = this.drawCharacter(push, lx, 0.28, lz + 1.15, Math.PI, t, true, false, 2.3);
+          } else this.workerHeadPos[2] = null;
+        }
+        // Cooling Tower & Eco Hub
+        const [cx, , cz] = this.coolingPos;
+        const ringCol = hl > 0.7 ? [1.85, 0.42, 0.25] : [0.18, 1.05, 1.35];
+        push(this.meshes.cyl, [cx, 0.78, cz], [0, 0, 0], [1.1, 1.1, 1.1], [0.22, 0.32, 0.4], [0, 0, 0], 0.78, 0.28, 0, 0);
+        push(this.meshes.cyl, [cx, 1.42, cz], [0, t * (2.5 + hl * 4.5), 0], [0.85, 0.28, 0.85], [0.18, 0.56, 0.68], ringCol, 0.35, 0.2, 4, 0.9);
+        push(this.meshes.thinRing, [cx, 1.66 + Math.sin(t * 2.4) * 0.08, cz], [0.2, t * 2.2, 0], [1.25, 1.25, 1.25], [0.4, 0.85, 0.95], ringCol, 0.85, 0.2, 0, 0);
+
+        // 3D Eco Protesters outside Cooling Park when PR < 80%
+        if ((this.prLevel || 1) < 0.80) {
+          for (let p = 0; p < 3; p++) {
+            const ex = 11.4 + p * 0.75, ez = 4.5 + (p % 2) * 0.4;
+            const bob = Math.abs(Math.sin(t * 6.5 + p * 1.4)) * 0.12;
+            push(this.meshes.cyl, [ex, 0.36 + bob, ez], [0, -0.5, 0], [0.36, 0.5, 0.32], [0.55, 0.22, 0.14], [0, 0, 0], 0.15, 0.7, 0, 0);
+            push(this.meshes.sphere, [ex, 0.76 + bob, ez], [0, 0, 0], [0.3, 0.3, 0.3], [0.85, 0.7, 0.58], [0, 0, 0], 0.05, 0.6, 0, 0);
+            push(this.meshes.box, [ex + 0.2, 1.4 + bob, ez], [0, -0.4, Math.sin(t * 5 + p) * 0.08], [0.62, 0.38, 0.06], [0.95, 0.32, 0.18], [1.4, 0.38, 0.15], 0.2, 0.4, 0, 0);
+          }
         }
       }
 
-      // 5. Tier 9: Dyson Matrioshka Crown (Monumental Counter-Rotating Rings above facility)
-      if ((this.tierLevels[9] || 0) > 0) {
-        const dy = 3.35;
-        push(this.meshes.thinRing, [0, dy, 0], [0.35, t * 0.55 * oc, 0.25], [9.2, 9.2, 9.2],
-          [0.95, 0.72, 0.28], [1.55, 1.0, 0.24], 0.95, 0.18, 0, 0);
-        push(this.meshes.thinRing, [0, dy, 0], [-0.45, -t * 0.72 * oc, 0.6], [7.5, 7.5, 7.5],
-          [0.28, 0.85, 0.98], [0.24, 1.15, 1.55], 0.92, 0.18, 0, 0);
-        push(this.meshes.thinRing, [0, dy, 0], [0.95, t * 0.9 * oc, -0.35], [5.6, 5.6, 5.6],
-          [0.95, 0.76, 0.32], [1.4, 0.95, 0.28], 0.95, 0.16, 0, 0);
+      // ==================== ZONE 3: HİPER VERİ MERKEZİ & A.R.I.A. ÇEKİRDEĞİ ====================
+      drawBridge(0.0, 4.4, 0.5, -4.4, uz >= 4);
+      drawBridge(8.6, 2.6, 0.5, -4.4, uz >= 4);
+      drawZoneIsland(0.5, -4.4, 8.2, 5.4, [0.13, 0.15, 0.24], [0.22, 0.85, 0.95], uz >= 4);
+      if (uz >= 4) {
+        // Central A.R.I.A. Levitating Core
+        const [ax, , az] = this.corePos;
+        push(this.meshes.hex, [ax, 0.6, az], [0, t * 0.15, 0], [1.9, 0.85, 1.9], [0.2, 0.24, 0.32], [0, 0, 0], 0.8, 0.3, 0, 0);
+        const coreY = 1.9 + Math.sin(t * 2.1) * 0.14;
+        const sac = this.sacrificeBeamTimer > 0;
+        const coreCol = sac ? [0.35, 1.9, 1.45] : (hl > 0.7 ? [1.85, 0.45, 0.25] : [0.24, 1.15, 1.45]);
+        push(this.meshes.sphere, [ax, coreY, az], [t * 0.4, t * 0.7, 0], [0.9, 0.9, 0.9], [0.12, 0.55, 0.75], coreCol, 0.2, 0.15, 4, 0.85);
+        push(this.meshes.thinRing, [ax, coreY, az], [0.6 + t * 0.8, t * 0.6, 0.3], [1.95, 1.95, 1.95], [0.9, 0.7, 0.3], [1.0, 0.7, 0.18], 0.9, 0.2, 0, 0);
+        if (sac) {
+          push(this.meshes.cyl, [ax, 4.0, az], [0, t * 4, 0], [0.38, 7.6, 0.38], [0.25, 0.95, 0.85], [0.35, 2.0, 1.65], 0.1, 0.1, 4, 1.2);
+        }
+
+        // Pad 3: Edge Data Center (Twin Server Monoliths)
+        const [ex, , ez] = this.padPositions[3];
+        if ((this.tierLevels[3] || 0) > 0) {
+          for (let s = -1; s <= 1; s += 2) {
+            push(this.meshes.box, [ex + s * 0.42, 1.35, ez], [0, 0, 0], [0.64, 2.2, 0.82], [0.16, 0.2, 0.26], [0, 0, 0], 0.84, 0.28, 3, 0);
+          }
+          if ((this.tierManagers[3] || 0) > 0) this.workerHeadPos[3] = this.drawCharacter(push, ex, 0.28, ez + 1.15, Math.PI, t, true, false, 3.1);
+        }
+        // Pad 5: Neural Megafactory (Triple Tensor Pillars)
+        const [fx, , fz] = this.padPositions[5];
+        if ((this.tierLevels[5] || 0) > 0) {
+          for (let p = 0; p < 3; p++) {
+            const pa = (p / 3) * Math.PI * 2;
+            push(this.meshes.box, [fx + Math.cos(pa) * 0.45, 1.25, fz + Math.sin(pa) * 0.45], [0, pa, 0], [0.34, 1.8, 0.34], [0.18, 0.22, 0.28], [0, 0, 0], 0.86, 0.24, 3, 0);
+          }
+          push(this.meshes.thinRing, [fx, 2.15, fz], [0.2, t * 1.8, 0], [1.45, 1.45, 1.45], [0.95, 0.72, 0.25], [1.45, 0.92, 0.2], 0.9, 0.18, 0, 0);
+          if ((this.tierManagers[5] || 0) > 0) this.workerHeadPos[5] = this.drawCharacter(push, fx, 0.28, fz + 1.15, Math.PI, t, true, false, 5.2);
+        }
       }
 
-      // 6. Prominent Golden Investor Drone (VTOL twin-rotor chassis cruising foreground airspace)
+      // Golden Investor Drone cruising over current camTarget
       if (this.droneActive) {
-        const dx = Math.sin(t * 0.65) * 4.2;
-        const dz = Math.cos(t * 0.65) * 2.8 + 0.6;
-        const dy = 2.95 + Math.sin(t * 3.2) * 0.26;
-        const heading = Math.atan2(Math.cos(t * 0.65) * 4.2, -Math.sin(t * 0.65) * 2.8);
+        const dx = this.camTarget[0] + Math.sin(t * 0.8) * 3.2;
+        const dz = this.camTarget[2] + Math.cos(t * 0.8) * 2.2;
+        const dy = 3.1 + Math.sin(t * 3.2) * 0.25;
         this.dronePos = [dx, dy, dz];
-        // Main golden VTOL fuselage
-        push(this.meshes.hex, [dx, dy, dz], [0.12, heading, Math.sin(t * 2.0) * 0.12], [1.15, 0.38, 1.15],
-          [0.98, 0.78, 0.24], [1.85, 1.25, 0.22], 0.94, 0.16, 0, 0);
-        // Glowing central VC funding core orb
-        push(this.meshes.sphere, [dx, dy - 0.18, dz], [0, 0, 0], [0.46, 0.46, 0.46],
-          [1.0, 0.92, 0.55], [2.4, 1.65, 0.35], 0.1, 0.12, 4, 1.0);
-        // Twin outboard spinning rotor rings
-        for (let side = -1; side <= 1; side += 2) {
-          const rx = dx + Math.cos(heading) * side * 0.85;
-          const rz = dz - Math.sin(heading) * side * 0.85;
-          push(this.meshes.thinRing, [rx, dy + 0.16, rz], [0, t * 8.0 * side, 0], [0.95, 0.95, 0.95],
-            [0.35, 0.92, 1.0], [0.35, 1.35, 1.65], 0.9, 0.18, 0, 0);
-        }
-        // Pulsing outer golden radar halo
-        const haloS = 2.05 + Math.sin(t * 5.0) * 0.16;
-        push(this.meshes.thinRing, [dx, dy, dz], [0.15, -t * 2.8, 0], [haloS, haloS, haloS],
-          [1.0, 0.84, 0.32], [1.9, 1.25, 0.2], 0.92, 0.18, 0, 0);
+        push(this.meshes.hex, [dx, dy, dz], [0.12, t, 0], [1.1, 0.36, 1.1], [0.98, 0.78, 0.24], [1.85, 1.25, 0.22], 0.94, 0.16, 0, 0);
+        push(this.meshes.sphere, [dx, dy - 0.18, dz], [0, 0, 0], [0.44, 0.44, 0.44], [1.0, 0.92, 0.55], [2.4, 1.65, 0.35], 0.1, 0.12, 4, 1.0);
       }
 
       return items;
@@ -1473,15 +1432,14 @@
       gl.uniform2f(this.uPBR.uViewport, vw, vh);
       gl.uniform4fv(this.uPBR.uPulse, this.floorPulse);
 
-      // Upload active machine pad positions for dynamic floor contact occlusion (center + 9 pads)
       const pads = new Float32Array(40);
-      pads[0] = 0; pads[1] = 0; pads[2] = 0; pads[3] = 2.25;
-      for (let i = 0; i < 9; i++) {
+      pads[0] = this.corePos[0]; pads[1] = 0; pads[2] = this.corePos[2]; pads[3] = 2.0;
+      for (let i = 0; i < this.padPositions.length; i++) {
         const base = (i + 1) * 4;
         pads[base] = this.padPositions[i][0];
         pads[base + 1] = 0;
         pads[base + 2] = this.padPositions[i][2];
-        pads[base + 3] = (this.tierLevels[i] > 0) ? 1.22 : 0.7;
+        pads[base + 3] = (this.tierLevels[i] > 0) ? 1.2 : 0.65;
       }
       gl.uniform4fv(this.uPBR["uPads[0]"], pads);
 
@@ -1531,15 +1489,17 @@
 
       this.resize(false);
 
-      // Update camera smoothly
+      // Update camera smoothly (orbit + zone pan)
       if (this.autoOrbit) this.targetYaw += dt * 0.14;
       this.yaw += (this.targetYaw - this.yaw) * Math.min(1, dt * 6);
       this.dist += (this.targetDist - this.dist) * Math.min(1, dt * 7);
+      for (let k = 0; k < 3; k++) {
+        this.camTarget[k] += (this.targetCamTarget[k] - this.camTarget[k]) * Math.min(1, dt * 5.5);
+      }
       this.shake = Math.max(0, this.shake - dt * 0.75);
       this.playerWorkTimer = Math.max(0, this.playerWorkTimer - dt);
       this.sacrificeBeamTimer = Math.max(0, this.sacrificeBeamTimer - dt);
 
-      // Update floor shockwave & 3D VFX rings
       if (this.floorPulse[3] > 0.005) {
         this.floorPulse[1] += dt * 7.5;
         this.floorPulse[3] = Math.max(0, this.floorPulse[3] - dt * 1.4);
@@ -1552,22 +1512,22 @@
       const w = this.canvas.width;
       const h = this.canvas.height;
       const aspect = w / Math.max(1, h);
-      const effDist = aspect < 1.0 ? this.dist * Math.min(2.25, 1.38 / Math.max(0.45, aspect)) : this.dist;
+      const effDist = aspect < 1.0 ? this.dist * Math.min(1.65, 1.15 / Math.max(0.48, aspect)) : this.dist;
       const sx = (Math.random() - 0.5) * this.shake;
       const sy = (Math.random() - 0.5) * this.shake;
       const camPos = [
-        Math.sin(this.yaw) * Math.cos(this.pitch) * effDist + sx,
-        Math.sin(this.pitch) * effDist + 1.15 + sy,
-        Math.cos(this.yaw) * Math.cos(this.pitch) * effDist
+        this.camTarget[0] + Math.sin(this.yaw) * Math.cos(this.pitch) * effDist + sx,
+        this.camTarget[1] + Math.sin(this.pitch) * effDist + 0.8 + sy,
+        this.camTarget[2] + Math.cos(this.yaw) * Math.cos(this.pitch) * effDist
       ];
 
-      const proj = mat4Perspective(mat4Create(), 0.76, w / h, 0.2, 80.0);
+      const proj = mat4Perspective(mat4Create(), 0.76, w / h, 0.2, 95.0);
       const view = mat4LookAt(mat4Create(), camPos, this.camTarget, [0, 1, 0]);
       const vp = mat4Mul(mat4Create(), proj, view);
 
       const lightDir = [0.52, 0.78, 0.35];
-      const lightView = mat4LookAt(mat4Create(), [lightDir[0] * 18, lightDir[1] * 18, lightDir[2] * 18], [0, 0.5, 0], [0, 1, 0]);
-      const lightProj = mat4Ortho(mat4Create(), -9.5, 9.5, -9.5, 9.5, 2.0, 36.0);
+      const lightView = mat4LookAt(mat4Create(), [this.camTarget[0] + lightDir[0] * 18, lightDir[1] * 18, this.camTarget[2] + lightDir[2] * 18], this.camTarget, [0, 1, 0]);
+      const lightProj = mat4Ortho(mat4Create(), -14.0, 14.0, -14.0, 14.0, 2.0, 42.0);
       const lightVP = mat4Mul(mat4Create(), lightProj, lightView);
 
       const items = this.buildDrawList();
@@ -1581,21 +1541,26 @@
         if (cw > 0.1) {
           out.x = (cx / cw * 0.5 + 0.5) * rect.width;
           out.y = (0.5 - cy / cw * 0.5) * rect.height;
-          out.visible = true;
+          out.visible = out.x > -40 && out.x < rect.width + 40 && out.y > -40 && out.y < rect.height + 40;
         } else {
           out.visible = false;
         }
       };
       projectPt(this.playerHeadPos, this.playerScreen);
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < this.padPositions.length; i++) {
         projectPt(this.workerHeadPos[i], this.workerScreens[i]);
         const [px, , pz] = this.padPositions[i];
         const lv = this.tierLevels[i] || 0;
-        const hOff = i === 0 ? 1.85 : (lv > 0 ? 2.1 : 0.72);
+        const hOff = i === 0 ? 1.95 : (lv > 0 ? 2.15 : 0.85);
         projectPt([px, hOff, pz], this.padScreens[i]);
       }
-      projectPt([0, 2.85, 0], this.coreScreen);
-      projectPt([this.coolingPos[0], 1.95, this.coolingPos[2]], this.coolingScreen);
+      for (let z = 0; z < 4; z++) {
+        const [zx, , zz] = this.zoneCenters[z];
+        projectPt([zx, 1.7, zz], this.zoneScreens[z]);
+      }
+      projectPt([this.mergePos[0], 1.75, this.mergePos[2]], this.mergeScreen);
+      projectPt([this.corePos[0], 3.0, this.corePos[2]], this.coreScreen);
+      projectPt([this.coolingPos[0], 2.1, this.coolingPos[2]], this.coolingScreen);
 
       // Project drone position to 2D canvas coordinates for clickable 3D catch
       if (this.droneActive) {

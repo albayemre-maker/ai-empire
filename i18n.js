@@ -1357,18 +1357,18 @@
 
   const MAP_GUIDE = {
     tr: [
-      { id: "tap",     title: "1. Garajda Vibecoding!",     body: "Haritada boş bir yere (veya laptopa) 3 kez dokun ya da basılı tut. Karakterin kod yazsın!" },
-      { id: "upg",     title: "2. Laptopu Geliştir",        body: "Laptop pinine (💻 Lv.1) tıkla, altta açılan karttan Yükselt +1 butonuna bas." },
-      { id: "gpu",     title: "3. GPU Rig Kur (⚡ Üret)",    body: "Haritadaki 🎮 +$60 arsasına tıkla! GPU Rig hem nakit hem de üst binalar için ⚡ İşlem Gücü üretir." },
-      { id: "mgr",     title: "4. Otomatize Et",            body: "Laptop veya GPU pinine tıkla ve 🧑‍💻 Mühendis Ata butonuna bas — 3D çalışan otomatik üretsin!" },
-      { id: "core",    title: "5. AI Core & $AI Piyasası",  body: "Ortadaki 🔮 AI Core pinine tıkla: canlı $AI grafiğini gör, mühendis damıt veya token sat!" }
+      { id: "tap",   title: "1. Garajda Vibecoding!",     body: "Haritaya (veya 💻 Laptop pinine) 3 kez dokun ya da basılı tut. Karakterin kod yazsın!" },
+      { id: "merge", title: "2. Merge Atölyesi!",         body: "Garajdaki 🔧 Merge Tezgahı pinine tıkla, 'Kod Üret'e bas ve aynı seviye 2 parçayı birleştir!" },
+      { id: "feed",  title: "3. A.R.I.A.'yı Besle!",      body: "Merge tahtasındaki yeşil parlayan A.R.I.A. siparişine tıkla — ödül ve XP kazan!" },
+      { id: "zone1", title: "4. Yeni Bölge: GPU Vadisi",  body: "Aşağıdaki 'GPU Vadisi' sekmesine (veya kilitli adaya) tıklayıp 2. Bölgeyi aç!" },
+      { id: "mgr",   title: "5. Otomatize Et!",           body: "Laptop veya GPU pinine tıkla ve 🧑‍💻 Mühendis Ata butonuna bas — artık otomatik çalışacak!" }
     ],
     en: [
-      { id: "tap",     title: "1. Vibecode in the Garage!", body: "Tap or press-and-hold anywhere on the map 3 times to make your dev work!" },
-      { id: "upg",     title: "2. Upgrade Your Laptop",     body: "Click the Laptop pin (💻 Lv.1) and press Upgrade +1 in the card below." },
-      { id: "gpu",     title: "3. Build GPU Rig (⚡)",       body: "Click the 🎮 +$60 plot on the map! GPU Rigs produce ⚡ Compute needed by higher stations." },
-      { id: "mgr",     title: "4. Automate a Station",      body: "Click Laptop or GPU pin and press 🧑‍💻 Assign Dev so a 3D engineer runs it automatically!" },
-      { id: "core",    title: "5. AI Core & $AI Market",    body: "Click the central 🔮 AI Core pin to trade $AI tokens or distill engineers!" }
+      { id: "tap",   title: "1. Vibecode in the Garage!", body: "Tap or hold anywhere on the map (or 💻 Laptop pin) 3 times to code!" },
+      { id: "merge", title: "2. Open Merge Workshop!",    body: "Click the 🔧 Merge Bench pin in the garage, spawn code, and merge 2 matching tiles!" },
+      { id: "feed",  title: "3. Feed A.R.I.A.!",          body: "Tap the glowing green A.R.I.A. craving order at the top of the Merge board for Cash & XP!" },
+      { id: "zone1", title: "4. Unlock Zone 2: GPU Valley", body: "Click 'GPU Valley' below (or the locked island) to open your next region!" },
+      { id: "mgr",   title: "5. Automate It!",            body: "Click Laptop or GPU pin and press 🧑‍💻 Assign Dev so a 3D engineer runs it automatically!" }
     ]
   };
 
