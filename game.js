@@ -1,5 +1,6 @@
 /* AI Empire — Pure Map-Driven 3D Data Center Tycoon
- * Everything happens directly on the 3D map via world-space pins & compact contextual popovers.
+ * Bug-free architecture: zero innerHTML thrashing on tick, press-and-hold working & upgrading,
+ * world-space progress pins, live Tokenomics & Thermal/Eco Ops.
  */
 (function (global) {
   "use strict";
@@ -31,7 +32,7 @@
   ];
 
   const OBJECTIVES = [
-    { kind: "taps", target: 3, reward: 20, labelTr: "Laptopa 3 kez tıkla", labelEn: "Tap Laptop 3 times" },
+    { kind: "taps", target: 3, reward: 20, labelTr: "Haritaya 3 kez tıkla", labelEn: "Tap map 3 times" },
     { kind: "tier", tier: 0, target: 5, reward: 55, labelTr: "Garaj Laptopu Lv.5", labelEn: "Garage Laptop Lv.5" },
     { kind: "tier", tier: 1, target: 1, reward: 120, labelTr: "Haritada GPU Rig aç", labelEn: "Build GPU Rig on map" },
     { kind: "mgr", tier: 0, target: 1, reward: 220, labelTr: "Laptopa mühendis ata", labelEn: "Assign Dev to Laptop" },
@@ -56,6 +57,25 @@
     return n < 1000 ? String(Math.floor(n)) : fmtMoney(n).slice(1);
   }
 
+  function bindHoldAction(el, fn, intervalMs) {
+    if (!el) return;
+    let timer = null;
+    const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
+    el.addEventListener("pointerdown", (e) => {
+      if (el.disabled) return;
+      e.stopPropagation();
+      fn();
+      stop();
+      timer = setInterval(() => {
+        if (el.disabled || !el.isConnected) { stop(); return; }
+        fn();
+      }, intervalMs || 140);
+    });
+    el.addEventListener("pointerup", stop);
+    el.addEventListener("pointercancel", stop);
+    el.addEventListener("pointerleave", stop);
+  }
+
   function createDefaultState() {
     return {
       cash: 4, tokens: 0, tokensBurnedCount: 0,
@@ -73,7 +93,7 @@
 
   const Game = {
     state: createDefaultState(),
-    selectedNode: null, // null | { kind: 'pad', i } | { kind: 'core' } | { kind: 'cool' }
+    selectedNode: null,
     lastFrame: performance.now(),
     uiAccum: 0, saveAccum: 0, bubbleAccum: 0, tokenAccum: 0,
     jokeTimer: 0, jokeIdx: 0,
@@ -81,7 +101,7 @@
     tokenPrice: 1.15, tokenPhase: 0,
     tokenHistory: Array.from({ length: 20 }, (_, i) => 1.1 + Math.sin(i * 0.45) * 0.2),
     _lastTapBubbleTs: 0,
-    _pinEls: {},
+    _pins: {},
 
     init() {
       this.loadState();
@@ -131,9 +151,7 @@
     },
     getOpsMult() {
       const temp = this.getCurrentTemp(), pr = this.getPrRating();
-      const tm = temp < 60 ? 1.2 : (temp <= 82 ? 1.0 : 0.8);
-      const pm = pr >= 95 ? 1.2 : (pr >= 70 ? 1.0 : 0.85);
-      return tm * pm;
+      return (temp < 60 ? 1.2 : (temp <= 82 ? 1.0 : 0.8)) * (pr >= 95 ? 1.2 : (pr >= 70 ? 1.0 : 0.85));
     },
     getGlobalMult() {
       let m = (1 + (this.state.sacrificedTotal || 0) * 0.25) * (1 + (this.state.params || 0) * 0.05) * this.getOpsMult();
@@ -198,6 +216,7 @@
         this.spawnSpeechBubble(i === 0 ? global.I18N.playerBubble() : global.I18N.workerBubble(), i !== 0, i);
       }
       this.updateHUD();
+      this.updatePopoverLive();
     },
 
     buildOrUpgrade(i) {
@@ -211,8 +230,10 @@
       if (wasZero) {
         this.showToast(`${TIERS[i].icon} ${global.I18N.tierName(i)}!`);
         global.PortalSDK.happytime();
+        if (this.selectedNode && this.selectedNode.kind === "pad" && this.selectedNode.i === i) this.buildPopoverDOM();
+      } else {
+        this.updatePopoverLive();
       }
-      this.renderPopover();
       this.updateHUD();
       this.saveState();
       return true;
@@ -232,7 +253,7 @@
       global.AudioFX.playMilestone();
       this.engine.triggerVFX(i, true);
       this.spawnSpeechBubble(global.I18N.workerBubble(), true, i);
-      this.renderPopover();
+      this.buildPopoverDOM();
       this.updateHUD();
       this.saveState();
     },
@@ -245,7 +266,7 @@
       this.state.cultistsRecruited += 1;
       global.AudioFX.playBuy();
       this.engine.triggerVFX(0, true);
-      this.renderPopover();
+      this.updatePopoverLive();
       this.updateHUD();
       this.saveState();
     },
@@ -258,7 +279,7 @@
       global.AudioFX.playPrestige();
       this.engine.triggerSacrifice();
       this.showToast(`⚡ +1 🔮 · ×${(1 + this.state.sacrificedTotal * 0.25).toFixed(2)}`);
-      this.renderPopover();
+      this.updatePopoverLive();
       this.updateHUD();
       this.saveState();
     },
@@ -271,7 +292,7 @@
       this.addCash(g);
       global.AudioFX.playBuy();
       this.showToast(`🪙 ${fmtInt(q)} $AI → +${fmtMoney(g)}`);
-      this.renderPopover();
+      this.updatePopoverLive();
       this.updateHUD();
       this.saveState();
     },
@@ -285,7 +306,7 @@
       global.AudioFX.playPrestige();
       this.engine.triggerSacrifice();
       this.showToast(`🔥 -${c} $AI → +1 🔮`);
-      this.renderPopover();
+      this.updatePopoverLive();
       this.updateHUD();
       this.saveState();
     },
@@ -295,14 +316,14 @@
       global.AudioFX.playTap();
       this.engine.triggerVFX(-1, false);
       this.showToast("❄️ -18°C!");
-      this.renderPopover();
+      this.updatePopoverLive();
       this.updateHUD();
     },
     boostPr() {
       this.state.prBoostOffset = Math.min(35, (this.state.prBoostOffset || 0) + 20);
       global.AudioFX.playMilestone();
       this.spawnSpeechBubble(global.I18N.ecoBubble(), true, 0);
-      this.renderPopover();
+      this.updatePopoverLive();
       this.updateHUD();
     },
     buyOpsTech(id) {
@@ -312,7 +333,7 @@
       this.state.opsTech[id] = true;
       global.AudioFX.playBuy();
       this.engine.triggerVFX(-1, true);
-      this.renderPopover();
+      this.buildPopoverDOM();
       this.updateHUD();
       this.saveState();
     },
@@ -332,15 +353,18 @@
       this.saveState();
     },
 
-    /* ==================== World-Space Map Pins ==================== */
+    /* ==================== World-Space Map Pins (ZERO innerHTML thrashing!) ==================== */
     buildMapPins() {
       const layer = document.getElementById("map-pins");
       layer.innerHTML = "";
-      this._pinEls = {};
+      this._pins = {};
+
       for (let i = 0; i < 9; i++) {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "map-pin";
+        b.dataset.pin = `pad-${i}`;
+        b.innerHTML = `<span class="pin-row"><span class="pin-dot"></span><span class="pin-txt tabular"></span><span class="pin-badge"></span></span><span class="pin-bar"><span class="pin-bar-fill"></span></span>`;
         b.addEventListener("click", (e) => {
           e.stopPropagation();
           if (this.state.levels[i] === 0) {
@@ -348,97 +372,112 @@
             else this.openPopover({ kind: "pad", i });
           } else {
             this.tapStation(i, e.clientX, e.clientY);
-            this.openPopover({ kind: "pad", i });
+            if (!this.selectedNode || this.selectedNode.kind !== "pad" || this.selectedNode.i !== i) {
+              this.openPopover({ kind: "pad", i });
+            }
           }
         });
         layer.appendChild(b);
-        this._pinEls[`p${i}`] = b;
+        this._pins[`p${i}`] = {
+          el: b,
+          dot: b.querySelector(".pin-dot"),
+          txt: b.querySelector(".pin-txt"),
+          badge: b.querySelector(".pin-badge"),
+          bar: b.querySelector(".pin-bar"),
+          fill: b.querySelector(".pin-bar-fill")
+        };
       }
 
-      const coreBtn = document.createElement("button");
-      coreBtn.type = "button";
-      coreBtn.className = "map-pin core-pin";
-      coreBtn.addEventListener("click", (e) => { e.stopPropagation(); this.openPopover({ kind: "core" }); });
-      layer.appendChild(coreBtn);
-      this._pinEls.core = coreBtn;
+      const mkSimplePin = (key, cls, onClick) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `map-pin ${cls}`;
+        b.dataset.pin = key;
+        b.innerHTML = `<span class="pin-row"><span class="pin-txt tabular"></span><span class="pin-badge"></span></span>`;
+        b.addEventListener("click", (e) => { e.stopPropagation(); onClick(); });
+        layer.appendChild(b);
+        this._pins[key] = { el: b, txt: b.querySelector(".pin-txt"), badge: b.querySelector(".pin-badge") };
+      };
 
-      const coolBtn = document.createElement("button");
-      coolBtn.type = "button";
-      coolBtn.className = "map-pin cool-pin";
-      coolBtn.addEventListener("click", (e) => { e.stopPropagation(); this.openPopover({ kind: "cool" }); });
-      layer.appendChild(coolBtn);
-      this._pinEls.cool = coolBtn;
+      mkSimplePin("core", "core-pin", () => this.openPopover({ kind: "core" }));
+      mkSimplePin("cool", "cool-pin", () => this.openPopover({ kind: "cool" }));
     },
 
     updateMapPins() {
-      const T = global.I18N;
+      const sel = this.selectedNode;
       for (let i = 0; i < 9; i++) {
-        const el = this._pinEls[`p${i}`];
+        const p = this._pins[`p${i}`];
         const scr = this.engine.padScreens[i];
         const lv = this.state.levels[i];
         const prevOpen = i === 0 || this.state.levels[i - 1] > 0;
-        if (!scr || !scr.visible || (!prevOpen && lv === 0)) { el.style.display = "none"; continue; }
-        el.style.display = "inline-flex";
-        el.style.left = `${scr.x}px`;
-        el.style.top = `${scr.y}px`;
+        if (!scr || !scr.visible || (!prevOpen && lv === 0)) { p.el.style.display = "none"; continue; }
+
+        p.el.style.display = "inline-flex";
+        p.el.style.left = `${Math.round(scr.x)}px`;
+        p.el.style.top = `${Math.round(scr.y)}px`;
         const cost = this.getUpgradeCost(i);
         const canBuy = this.state.cash >= cost;
+        const isSel = sel && sel.kind === "pad" && sel.i === i;
 
         if (lv === 0) {
-          el.className = "map-pin locked" + (canBuy ? " affordable" : "");
-          el.innerHTML = `${TIERS[i].icon} +${fmtMoney(cost)}`;
-        } else if (i === 0) {
-          const auto = this.state.managers[0] > 0;
-          el.className = "map-pin garage" + (canBuy ? " can-upg" : "");
-          el.innerHTML = `<span class="pin-dot ${auto ? "" : "manual"}"></span> 💻 <span class="pin-lv tabular">Lv.${lv}</span>${canBuy ? `<span class="pin-badge">▲</span>` : ""}`;
+          p.el.className = "map-pin locked" + (canBuy ? " affordable" : "") + (isSel ? " selected" : "");
+          p.dot.style.display = "none";
+          p.bar.style.display = "none";
+          p.txt.textContent = `${TIERS[i].icon} +${fmtMoney(cost)}`;
+          p.badge.textContent = "";
         } else {
           const auto = this.state.managers[i] > 0;
-          el.className = "map-pin active-node" + (canBuy ? " can-upg" : "");
-          el.innerHTML = `<span class="pin-dot ${auto ? "" : "manual"}"></span> ${TIERS[i].icon} <span class="pin-lv tabular">Lv.${lv}</span>${canBuy ? `<span class="pin-badge">▲</span>` : ""}`;
+          p.el.className = "map-pin " + (i === 0 ? "garage" : "active-node") + (canBuy ? " can-upg" : "") + (isSel ? " selected" : "");
+          p.dot.style.display = "inline-block";
+          p.dot.className = "pin-dot" + (auto ? "" : " manual");
+          p.txt.textContent = `${TIERS[i].icon} Lv.${lv}`;
+          p.badge.textContent = canBuy ? "▲" : "";
+          p.bar.style.display = auto ? "block" : "none";
+          if (auto) {
+            const pct = Math.min(100, (this.state.progress[i] / this.getTierCycle(i)) * 100);
+            p.fill.style.width = `${pct.toFixed(0)}%`;
+          }
         }
       }
 
-      const cs = this.engine.coreScreen;
-      const coreEl = this._pinEls.core;
+      const cs = this.engine.coreScreen, cp = this._pins.core;
       if (cs && cs.visible) {
-        coreEl.style.display = "inline-flex";
-        coreEl.style.left = `${cs.x}px`;
-        coreEl.style.top = `${cs.y}px`;
-        const ready = this.state.cultists > 0 || this.state.tokens >= this.getTokenBurnCost();
-        coreEl.innerHTML = `🔮 AI Core${ready ? ` <span class="pin-badge">●</span>` : ""}`;
-      } else coreEl.style.display = "none";
+        cp.el.style.display = "inline-flex";
+        cp.el.style.left = `${cs.x}px`; cp.el.style.top = `${cs.y}px`;
+        cp.el.className = "map-pin core-pin" + (sel && sel.kind === "core" ? " selected" : "");
+        cp.txt.textContent = "🔮 AI Core";
+        cp.badge.textContent = (this.state.cultists > 0 || this.state.tokens >= this.getTokenBurnCost()) ? "●" : "";
+      } else cp.el.style.display = "none";
 
-      const ks = this.engine.coolingScreen;
-      const coolEl = this._pinEls.cool;
+      const ks = this.engine.coolingScreen, kp = this._pins.cool;
       if (ks && ks.visible) {
         const temp = Math.round(this.getCurrentTemp());
-        coolEl.style.display = "inline-flex";
-        coolEl.style.left = `${ks.x}px`;
-        coolEl.style.top = `${ks.y}px`;
-        coolEl.className = "map-pin cool-pin" + (temp > 80 ? " hot" : "");
-        coolEl.innerHTML = `🌡️ ${temp}°C · ${this.getPrRating()}%`;
-      } else coolEl.style.display = "none";
+        kp.el.style.display = "inline-flex";
+        kp.el.style.left = `${ks.x}px`; kp.el.style.top = `${ks.y}px`;
+        kp.el.className = "map-pin cool-pin" + (temp > 80 ? " hot" : "") + (sel && sel.kind === "cool" ? " selected" : "");
+        kp.txt.textContent = `🌡️ ${temp}°C · ${this.getPrRating()}%`;
+        kp.badge.textContent = "";
+      } else kp.el.style.display = "none";
     },
 
-    /* ==================== Compact Contextual Popover ==================== */
+    /* ==================== Stable Contextual Popover (Build once, update in-place!) ==================== */
     openPopover(node) {
       this.selectedNode = node;
       document.getElementById("map-popover").classList.add("open");
-      this.renderPopover();
+      this.buildPopoverDOM();
+      this.updatePopoverLive();
     },
     closePopover() {
       this.selectedNode = null;
       document.getElementById("map-popover").classList.remove("open");
     },
 
-    buildSparklineSVG() {
+    getSparklinePoints() {
       const pts = this.tokenHistory, min = 0.65, max = 2.45, w = 260, h = 40;
-      const poly = pts.map((v, i) => `${((i / (pts.length - 1)) * w).toFixed(1)},${(h - ((v - min) / (max - min)) * (h - 6) - 3).toFixed(1)}`).join(" ");
-      const col = pts[pts.length - 1] >= pts[pts.length - 2] ? "#2ee59d" : "#fb7185";
-      return `<svg class="sparkline-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><polyline fill="none" stroke="${col}" stroke-width="2.5" points="${poly}"/></svg>`;
+      return pts.map((v, i) => `${((i / (pts.length - 1)) * w).toFixed(1)},${(h - ((v - min) / (max - min)) * (h - 6) - 3).toFixed(1)}`).join(" ");
     },
 
-    renderPopover() {
+    buildPopoverDOM() {
       const n = this.selectedNode;
       if (!n) return;
       const T = global.I18N, isTr = T.current === "tr";
@@ -447,65 +486,122 @@
 
       if (n.kind === "pad") {
         const i = n.i, lv = this.state.levels[i], auto = this.state.managers[i] > 0;
-        const cost = this.getUpgradeCost(i), canBuy = this.state.cash >= cost;
-        const mgrCost = this.state.cultists >= 1 ? 0 : this.getRecruitCost();
-        const canMgr = lv > 0 && !auto && (this.state.cultists >= 1 || this.state.cash >= mgrCost);
         titleEl.textContent = `${TIERS[i].icon} ${T.tierName(i)}`;
         body.innerHTML = `
-          <div class="pop-stat"><span>${isTr ? "Seviye" : "Level"}</span><strong>Lv.${lv} (${auto ? "AUTO" : "TAP"})</strong></div>
-          <div class="pop-stat"><span>${isTr ? "Gelir" : "Output"}</span><strong class="tabular">${fmtMoney(this.getTierPayout(i) / this.getTierCycle(i))}/s</strong></div>
-          <button class="btn ${canBuy ? "btn-primary" : ""} tabular" id="pop-upg" type="button" ${canBuy ? "" : "disabled"}>
-            ${lv === 0 ? (isTr ? "İNŞA ET" : "BUILD") : (isTr ? "YÜKSELT +1" : "UPGRADE +1")} · ${fmtMoney(cost)}
-          </button>
-          ${lv > 0 && !auto ? `<button class="btn ${canMgr ? "btn-ad" : ""} tabular" id="pop-mgr" type="button" ${canMgr ? "" : "disabled"}>
-            🧑‍💻 ${isTr ? "MÜHENDİS ATA" : "ASSIGN DEV"} ${mgrCost === 0 ? (isTr ? "(Boşta 1)" : "(1 Free)") : `· ${fmtMoney(mgrCost)}`}
-          </button>` : ""}
-          ${lv > 0 ? `<button class="btn" id="pop-tap" type="button">💻 ${isTr ? "ÇALIŞTIR" : "RUN"} (+${fmtMoney(i === 0 ? this.getTapPower() : this.getTierPayout(i) * 0.45)})</button>` : ""}`;
+          <div class="pop-stat"><span>${isTr ? "Seviye" : "Level"}</span><strong id="pop-lv"></strong></div>
+          <div class="pop-stat"><span>${isTr ? "Gelir" : "Output"}</span><strong class="tabular" id="pop-out"></strong></div>
+          <button class="btn tabular" id="pop-upg" type="button"></button>
+          ${lv > 0 && !auto ? `<button class="btn tabular" id="pop-mgr" type="button"></button>` : ""}
+          ${lv > 0 ? `<button class="btn tabular" id="pop-tap" type="button"></button>` : ""}`;
 
-        const bu = document.getElementById("pop-upg"); if (bu) bu.onclick = () => this.buildOrUpgrade(i);
-        const bm = document.getElementById("pop-mgr"); if (bm) bm.onclick = () => this.hireOrAssign(i);
-        const bt = document.getElementById("pop-tap"); if (bt) bt.onclick = () => this.tapStation(i);
+        bindHoldAction(document.getElementById("pop-upg"), () => this.buildOrUpgrade(i), 140);
+        const bm = document.getElementById("pop-mgr"); if (bm) bm.addEventListener("click", () => this.hireOrAssign(i));
+        bindHoldAction(document.getElementById("pop-tap"), () => this.tapStation(i), 130);
       } else if (n.kind === "core") {
-        const tok = Math.floor(this.state.tokens), sellVal = tok * this.getTokenUnitCash(), burn = this.getTokenBurnCost();
-        const recCost = this.getRecruitCost(), grand = this.getPendingGrandCores();
         titleEl.textContent = isTr ? "🔮 Nöral Çekirdek & $AI" : "🔮 Neural Core & $AI";
         body.innerHTML = `
-          <div class="pop-stat"><span>$AI Piyasa</span><strong class="tabular">${this.tokenPrice.toFixed(2)}× · ${fmtInt(tok)} $AI</strong></div>
-          ${this.buildSparklineSVG()}
+          <div class="pop-stat"><span>$AI Piyasa</span><strong class="tabular" id="pop-tok-stat"></strong></div>
+          <svg class="sparkline-svg" viewBox="0 0 260 40" preserveAspectRatio="none">
+            <polyline id="pop-spark-line" fill="none" stroke="#2ee59d" stroke-width="2.5" points="${this.getSparklinePoints()}"/>
+          </svg>
           <div style="display:flex;gap:6px;">
-            <button class="btn ${tok >= 1 ? "btn-ad" : ""} tabular" id="pop-sell" type="button" style="flex:1;" ${tok >= 1 ? "" : "disabled"}>${isTr ? "SAT" : "SELL"} ${fmtMoney(sellVal)}</button>
-            <button class="btn ${this.state.tokens >= burn ? "btn-gold" : ""} tabular" id="pop-burn" type="button" style="flex:1;" ${this.state.tokens >= burn ? "" : "disabled"}>🔥 ${burn} → 🔮</button>
+            <button class="btn tabular" id="pop-sell" type="button" style="flex:1;"></button>
+            <button class="btn tabular" id="pop-burn" type="button" style="flex:1;"></button>
           </div>
           <div style="display:flex;gap:6px;">
-            <button class="btn ${this.state.cash >= recCost ? "btn-primary" : ""} tabular" id="pop-hire" type="button" style="flex:1;" ${this.state.cash >= recCost ? "" : "disabled"}>+1 🧑‍💻 ${fmtMoney(recCost)}</button>
-            <button class="btn ${this.state.cultists >= 1 ? "btn-gold" : ""} tabular" id="pop-distill" type="button" style="flex:1;" ${this.state.cultists >= 1 ? "" : "disabled"}>⚡ ${isTr ? "DAMIT" : "DISTILL"} (${this.state.cultists})</button>
+            <button class="btn tabular" id="pop-hire" type="button" style="flex:1;"></button>
+            <button class="btn tabular" id="pop-distill" type="button" style="flex:1;"></button>
           </div>
-          ${grand >= 1 ? `<button class="btn btn-gold" id="pop-ship" type="button">🚀 v${this.state.prestigeCount + 2}.0 (+${grand} 🔮)</button>` : ""}`;
+          <button class="btn btn-gold" id="pop-ship" type="button" style="display:none;"></button>`;
 
-        const bs = document.getElementById("pop-sell"); if (bs) bs.onclick = () => this.sellTokens();
-        const bb = document.getElementById("pop-burn"); if (bb) bb.onclick = () => this.burnTokens();
-        const bh = document.getElementById("pop-hire"); if (bh) bh.onclick = () => this.hireSpareDev();
-        const bd = document.getElementById("pop-distill"); if (bd) bd.onclick = () => this.distillDev();
-        const bp = document.getElementById("pop-ship"); if (bp) bp.onclick = () => this.shipModel();
+        document.getElementById("pop-sell").addEventListener("click", () => this.sellTokens());
+        document.getElementById("pop-burn").addEventListener("click", () => this.burnTokens());
+        bindHoldAction(document.getElementById("pop-hire"), () => this.hireSpareDev(), 160);
+        document.getElementById("pop-distill").addEventListener("click", () => this.distillDev());
+        document.getElementById("pop-ship").addEventListener("click", () => this.shipModel());
       } else if (n.kind === "cool") {
-        const temp = Math.round(this.getCurrentTemp()), pr = this.getPrRating(), w = this.getWaterUsage();
         titleEl.textContent = isTr ? "🌡️ Soğutma & Çevre PR" : "🌡️ Cooling & Eco PR";
         let html = `
-          <div class="pop-stat"><span>${isTr ? "Sıcaklık / Su" : "Temp / Water"}</span><strong class="tabular">${temp}°C · ${w.toFixed(1)} L/s</strong></div>
-          <div class="pop-stat"><span>${isTr ? "Halk PR / Verim" : "Eco PR / Mult"}</span><strong class="tabular">${pr}% · ×${this.getOpsMult().toFixed(2)}</strong></div>
+          <div class="pop-stat"><span>${isTr ? "Sıcaklık / Su" : "Temp / Water"}</span><strong class="tabular" id="pop-temp-stat"></strong></div>
+          <div class="pop-stat"><span>${isTr ? "Halk PR / Verim" : "Eco PR / Mult"}</span><strong class="tabular" id="pop-pr-stat"></strong></div>
           <div style="display:flex;gap:6px;">
             <button class="btn btn-primary" id="pop-cool" type="button" style="flex:1;">❄️ -18°C</button>
             <button class="btn btn-ad" id="pop-pr" type="button" style="flex:1;">🌱 +20% PR</button>
           </div>`;
         COOLING_TECH.forEach((ct) => {
           if (this.state.opsTech[ct.id]) return;
-          const ok = this.state.cash >= ct.cost;
-          html += `<button class="btn ${ok ? "btn-primary" : ""} tabular" data-ops="${ct.id}" type="button" ${ok ? "" : "disabled"}>${isTr ? ct.nameTr : ct.name} · ${fmtMoney(ct.cost)}</button>`;
+          html += `<button class="btn tabular" data-ops="${ct.id}" type="button">${isTr ? ct.nameTr : ct.name} · ${fmtMoney(ct.cost)}</button>`;
         });
         body.innerHTML = html;
-        document.getElementById("pop-cool").onclick = () => this.flushCool();
-        document.getElementById("pop-pr").onclick = () => this.boostPr();
-        body.querySelectorAll("[data-ops]").forEach((b) => b.onclick = () => this.buyOpsTech(b.dataset.ops));
+        document.getElementById("pop-cool").addEventListener("click", () => this.flushCool());
+        document.getElementById("pop-pr").addEventListener("click", () => this.boostPr());
+        body.querySelectorAll("[data-ops]").forEach((b) => b.addEventListener("click", () => this.buyOpsTech(b.dataset.ops)));
+      }
+      this.updatePopoverLive();
+    },
+
+    updatePopoverLive() {
+      const n = this.selectedNode;
+      if (!n) return;
+      const isTr = global.I18N.current === "tr";
+
+      if (n.kind === "pad") {
+        const i = n.i, lv = this.state.levels[i], auto = this.state.managers[i] > 0;
+        const cost = this.getUpgradeCost(i), canBuy = this.state.cash >= cost;
+        const elLv = document.getElementById("pop-lv");
+        const elOut = document.getElementById("pop-out");
+        const elUpg = document.getElementById("pop-upg");
+        if (elLv) elLv.textContent = `Lv.${lv} (${auto ? "AUTO" : "TAP"})`;
+        if (elOut) elOut.textContent = `${fmtMoney(this.getTierPayout(i) / this.getTierCycle(i))}/s`;
+        if (elUpg) {
+          elUpg.textContent = `${lv === 0 ? (isTr ? "İNŞA ET" : "BUILD") : (isTr ? "YÜKSELT +1 (Basılı Tut)" : "UPGRADE +1 (Hold)")} · ${fmtMoney(cost)}`;
+          elUpg.disabled = !canBuy;
+          elUpg.className = "btn tabular" + (canBuy ? " btn-primary" : "");
+        }
+        const elMgr = document.getElementById("pop-mgr");
+        if (elMgr) {
+          const mgrCost = this.state.cultists >= 1 ? 0 : this.getRecruitCost();
+          const canMgr = this.state.cultists >= 1 || this.state.cash >= mgrCost;
+          elMgr.textContent = `🧑‍💻 ${isTr ? "MÜHENDİS ATA" : "ASSIGN DEV"} ${mgrCost === 0 ? (isTr ? "(Boşta 1)" : "(1 Free)") : `· ${fmtMoney(mgrCost)}`}`;
+          elMgr.disabled = !canMgr;
+          elMgr.className = "btn tabular" + (canMgr ? " btn-ad" : "");
+        }
+        const elTap = document.getElementById("pop-tap");
+        if (elTap) {
+          const amt = i === 0 ? this.getTapPower() : Math.max(this.getTapPower(), this.getTierPayout(i) * 0.45);
+          elTap.textContent = `💻 ${isTr ? "ÇALIŞTIR (Basılı Tut)" : "RUN (Hold)"} (+${fmtMoney(amt)})`;
+        }
+      } else if (n.kind === "core") {
+        const tok = Math.floor(this.state.tokens), sellVal = tok * this.getTokenUnitCash(), burn = this.getTokenBurnCost();
+        const recCost = this.getRecruitCost(), grand = this.getPendingGrandCores();
+        const ts = document.getElementById("pop-tok-stat");
+        if (ts) ts.textContent = `${this.tokenPrice.toFixed(2)}× · ${fmtInt(tok)} $AI`;
+        const pl = document.getElementById("pop-spark-line");
+        if (pl) {
+          pl.setAttribute("points", this.getSparklinePoints());
+          pl.setAttribute("stroke", this.tokenHistory[this.tokenHistory.length - 1] >= this.tokenHistory[this.tokenHistory.length - 2] ? "#2ee59d" : "#fb7185");
+        }
+        const bs = document.getElementById("pop-sell");
+        if (bs) { bs.textContent = `${isTr ? "SAT" : "SELL"} ${fmtMoney(sellVal)}`; bs.disabled = tok < 1; bs.className = "btn tabular" + (tok >= 1 ? " btn-ad" : ""); }
+        const bb = document.getElementById("pop-burn");
+        if (bb) { bb.textContent = `🔥 ${burn} → 🔮`; bb.disabled = this.state.tokens < burn; bb.className = "btn tabular" + (this.state.tokens >= burn ? " btn-gold" : ""); }
+        const bh = document.getElementById("pop-hire");
+        if (bh) { bh.textContent = `+1 🧑‍💻 ${fmtMoney(recCost)}`; bh.disabled = this.state.cash < recCost; bh.className = "btn tabular" + (this.state.cash >= recCost ? " btn-primary" : ""); }
+        const bd = document.getElementById("pop-distill");
+        if (bd) { bd.textContent = `⚡ ${isTr ? "DAMIT" : "DISTILL"} (${this.state.cultists})`; bd.disabled = this.state.cultists < 1; bd.className = "btn tabular" + (this.state.cultists >= 1 ? " btn-gold" : ""); }
+        const bp = document.getElementById("pop-ship");
+        if (bp) { bp.style.display = grand >= 1 ? "inline-flex" : "none"; bp.textContent = `🚀 v${this.state.prestigeCount + 2}.0 (+${grand} 🔮)`; }
+      } else if (n.kind === "cool") {
+        const temp = Math.round(this.getCurrentTemp()), pr = this.getPrRating(), w = this.getWaterUsage();
+        const ts = document.getElementById("pop-temp-stat"); if (ts) ts.textContent = `${temp}°C · ${w.toFixed(1)} L/s`;
+        const ps = document.getElementById("pop-pr-stat"); if (ps) ps.textContent = `${pr}% · ×${this.getOpsMult().toFixed(2)}`;
+        document.querySelectorAll("#pop-body [data-ops]").forEach((b) => {
+          const ct = COOLING_TECH.find((x) => x.id === b.dataset.ops);
+          if (!ct) return;
+          const ok = this.state.cash >= ct.cost;
+          b.disabled = !ok;
+          b.className = "btn tabular" + (ok ? " btn-primary" : "");
+        });
       }
     },
 
@@ -527,6 +623,7 @@
         if (o.kind === "tier" || o.kind === "mgr") this.openPopover({ kind: "pad", i: o.tier ?? 0 });
         else if (o.kind === "distill") this.openPopover({ kind: "core" });
         else if (o.kind === "cool") this.openPopover({ kind: "cool" });
+        else this.tapStation(0);
         return;
       }
       this.addCash(o.reward);
@@ -534,6 +631,7 @@
       global.AudioFX.playMission();
       this.showToast(`🎯 +${fmtMoney(o.reward)}!`);
       this.updateHUD();
+      this.updatePopoverLive();
       this.saveState();
     },
 
@@ -561,7 +659,7 @@
       if (withAd) { this.state.tokens += 25; this.state.cultists += 1; }
       global.AudioFX.playMilestone();
       this.engine.triggerVFX(-1, true);
-      this.updateHUD(); this.saveState();
+      this.updateHUD(); this.updatePopoverLive(); this.saveState();
     },
 
     /* ==================== VFX & Speech Bubbles ==================== */
@@ -579,7 +677,7 @@
       if (!layer || layer.childElementCount > 3) return;
       const s = tierIdx === 0 ? this.engine.playerScreen : this.engine.workerScreens[tierIdx];
       let x = s && s.visible ? s.x : window.innerWidth * 0.5;
-      let y = s && s.visible ? s.y - 34 : window.innerHeight * 0.45;
+      let y = s && s.visible ? s.y - 38 : window.innerHeight * 0.45;
       x = Math.max(115, Math.min(window.innerWidth - 115, x));
       y = Math.max(100, Math.min(window.innerHeight - 160, y));
       const el = document.createElement("div");
@@ -603,7 +701,7 @@
       document.getElementById("ticker-text").textContent = list[this.jokeIdx];
     },
 
-    /* ==================== Loop ==================== */
+    /* ==================== Main Loop ==================== */
     tick(ts) {
       const dt = Math.min(0.1, (ts - this.lastFrame) / 1000);
       this.lastFrame = ts;
@@ -665,10 +763,18 @@
       } else hb.classList.remove("visible");
 
       this.uiAccum += dt;
-      if (this.uiAccum >= 0.16) {
+      if (this._canvasHold && this._canvasHold.active && !this._canvasHold.moved && !this.selectedNode) {
+        this._canvasHold.accum += dt;
+        if (this._canvasHold.accum >= 0.14) {
+          this._canvasHold.accum = 0;
+          this._canvasHold.didHold = true;
+          this.tapStation(0, this._canvasHold.x, this._canvasHold.y);
+        }
+      }
+      if (this.uiAccum >= 0.14) {
         this.uiAccum = 0;
         this.updateHUD();
-        if (this.selectedNode) this.renderPopover();
+        if (this.selectedNode) this.updatePopoverLive();
       }
       this.saveAccum += dt;
       if (this.saveAccum >= 5) { this.saveAccum = 0; this.saveState(); }
@@ -686,28 +792,37 @@
       const pill = document.getElementById("objective-pill");
       pill.classList.toggle("claimable", o.ready);
       document.getElementById("obj-title").textContent = `${isTr ? o.labelTr : o.labelEn} (${Math.min(o.cur, o.target)}/${o.target})`;
-      document.getElementById("obj-reward").textContent = o.ready ? "TOPLA!" : `+${fmtMoney(o.reward)}`;
+      document.getElementById("obj-reward").textContent = o.ready ? (isTr ? "TOPLA!" : "CLAIM!") : `+${fmtMoney(o.reward)}`;
     },
 
-    /* ==================== Bindings ==================== */
+    /* ==================== Canvas (Tap + Hold to Work + Drag to Orbit) ==================== */
     bindCanvas(canvas) {
-      let down = false, moved = false, sx = 0, sy = 0;
-      canvas.addEventListener("pointerdown", (e) => { down = true; moved = false; sx = e.clientX; sy = e.clientY; canvas.setPointerCapture(e.pointerId); });
+      this._canvasHold = { active: false, moved: false, didHold: false, x: 0, y: 0, accum: 0 };
+
+      canvas.addEventListener("pointerdown", (e) => {
+        this._canvasHold = { active: true, moved: false, didHold: false, x: e.clientX, y: e.clientY, accum: 0 };
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+      });
       canvas.addEventListener("pointermove", (e) => {
-        if (!down) return;
-        const dx = e.clientX - sx, dy = e.clientY - sy;
-        if (Math.hypot(dx, dy) > 6) moved = true;
-        this.engine.targetYaw -= dx * 0.007;
-        this.engine.pitch = Math.max(0.28, Math.min(1.08, this.engine.pitch + dy * 0.005));
-        sx = e.clientX; sy = e.clientY;
+        const h = this._canvasHold;
+        if (!h.active) return;
+        const dx = e.clientX - h.x, dy = e.clientY - h.y;
+        if (Math.hypot(dx, dy) > 7) h.moved = true;
+        if (h.moved) {
+          this.engine.targetYaw -= dx * 0.007;
+          this.engine.pitch = Math.max(0.28, Math.min(1.08, this.engine.pitch + dy * 0.005));
+          h.x = e.clientX; h.y = e.clientY;
+        }
       });
       canvas.addEventListener("pointerup", (e) => {
-        if (!moved) {
+        const h = this._canvasHold;
+        if (h.active && !h.moved && !h.didHold) {
           if (this.selectedNode) this.closePopover();
           else this.tapStation(0, e.clientX, e.clientY);
         }
-        down = false;
+        h.active = false;
       });
+      canvas.addEventListener("pointercancel", () => { this._canvasHold.active = false; });
       canvas.addEventListener("wheel", (e) => {
         e.preventDefault();
         this.engine.targetDist = Math.max(8.5, Math.min(22, this.engine.targetDist + e.deltaY * 0.01));
@@ -715,37 +830,42 @@
     },
 
     bindUI() {
-      document.getElementById("pop-close").onclick = () => this.closePopover();
-      document.getElementById("objective-pill").onclick = () => this.claimObjective();
-      document.getElementById("news-ticker").onclick = () => { this.showNextJoke(false); this.jokeTimer = 0; };
-      document.getElementById("drone-hitbox").onclick = () => this.openDroneModal();
-      document.getElementById("drone-alert").onclick = () => this.openDroneModal();
-      document.getElementById("btn-close-drone").onclick = () => document.getElementById("modal-drone").classList.remove("open");
-      document.getElementById("btn-drone-claim").onclick = () => this.claimDrone(false);
-      document.getElementById("btn-drone-ad").onclick = async () => { if (await global.PortalSDK.showRewardedAd("Drone 3x")) this.claimDrone(true); };
+      document.getElementById("pop-close").addEventListener("click", () => this.closePopover());
+      document.getElementById("objective-pill").addEventListener("click", () => this.claimObjective());
+      document.getElementById("news-ticker").addEventListener("click", () => { this.showNextJoke(false); this.jokeTimer = 0; });
+      document.getElementById("drone-hitbox").addEventListener("click", () => this.openDroneModal());
+      document.getElementById("drone-alert").addEventListener("click", () => this.openDroneModal());
+      document.getElementById("btn-close-drone").addEventListener("click", () => document.getElementById("modal-drone").classList.remove("open"));
+      document.getElementById("btn-drone-claim").addEventListener("click", () => this.claimDrone(false));
+      document.getElementById("btn-drone-ad").addEventListener("click", async () => { if (await global.PortalSDK.showRewardedAd("Drone 3x")) this.claimDrone(true); });
 
-      document.getElementById("btn-mute").onclick = () => {
+      document.getElementById("btn-cam-reset").addEventListener("click", () => {
+        this.engine.targetYaw = 0.14;
+        this.engine.pitch = 0.56;
+        this.engine.targetDist = 14.6;
+      });
+      document.getElementById("btn-mute").addEventListener("click", () => {
         this.state.muted = !this.state.muted; global.AudioFX.setMuted(this.state.muted);
         document.getElementById("btn-mute").textContent = this.state.muted ? "🔇" : "🔊"; this.saveState();
-      };
-      document.getElementById("btn-lang").onclick = () => document.getElementById("modal-settings").classList.add("open");
-      document.getElementById("btn-settings").onclick = () => document.getElementById("modal-settings").classList.add("open");
-      document.getElementById("btn-close-settings").onclick = () => document.getElementById("modal-settings").classList.remove("open");
+      });
+      document.getElementById("btn-lang").addEventListener("click", () => document.getElementById("modal-settings").classList.add("open"));
+      document.getElementById("btn-settings").addEventListener("click", () => document.getElementById("modal-settings").classList.add("open"));
+      document.getElementById("btn-close-settings").addEventListener("click", () => document.getElementById("modal-settings").classList.remove("open"));
       document.querySelectorAll("[data-quality]").forEach((b) => {
-        b.onclick = () => {
+        b.addEventListener("click", () => {
           this.state.quality = b.dataset.quality; this.engine.setQuality(this.state.quality);
           document.querySelectorAll("[data-quality]").forEach((x) => x.classList.toggle("active", x === b)); this.saveState();
-        };
+        });
       });
-      document.getElementById("btn-ad-2x").onclick = async () => {
+      document.getElementById("btn-ad-2x").addEventListener("click", async () => {
         if (await global.PortalSDK.showRewardedAd("2x Profit")) { this.state.ad2xEnd = Date.now() + AD_2X_MS; this.showToast("⚡ 2× Kâr (4s)!"); this.saveState(); }
-      };
-      document.getElementById("btn-reset-save").onclick = () => {
+      });
+      document.getElementById("btn-reset-save").addEventListener("click", () => {
         if (!confirm(global.I18N.t("gfxResetConfirm"))) return;
         const lang = this.state.lang; this.state = createDefaultState(); this.state.lang = lang;
         this.closePopover(); document.getElementById("modal-settings").classList.remove("open");
         this.updateHUD(); this.saveState();
-      };
+      });
     },
 
     applyLang() {
@@ -756,7 +876,7 @@
       const grid = document.getElementById("lang-grid");
       grid.innerHTML = T.languages.map((l) => `<button class="btn lang-btn ${l.code === T.current ? "active" : ""}" data-l="${l.code}" type="button" style="min-height:36px;padding:0 8px;font-size:12px;">${l.flag} ${l.label}</button>`).join("");
       grid.querySelectorAll("[data-l]").forEach((b) => {
-        b.onclick = () => { this.state.lang = b.dataset.l; T.setLang(this.state.lang); this.applyLang(); this.showNextJoke(true); this.renderPopover(); this.updateHUD(); this.saveState(); };
+        b.addEventListener("click", () => { this.state.lang = b.dataset.l; T.setLang(this.state.lang); this.applyLang(); this.showNextJoke(true); this.buildPopoverDOM(); this.updateHUD(); this.saveState(); });
       });
     },
 

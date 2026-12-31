@@ -1363,6 +1363,58 @@
         push(this.meshes.cyl, [cx, 0.62, cz], [0, 0, 0], [1.05, 1.05, 1.05], [0.22, 0.32, 0.4], [0, 0, 0], 0.78, 0.28, 0, 0);
         push(this.meshes.cyl, [cx, 1.24, cz], [0, t * (2.5 + hl * 4.5), 0], [0.82, 0.28, 0.82], [0.18, 0.56, 0.68], ringCol, 0.35, 0.2, 4, 0.9);
         push(this.meshes.thinRing, [cx, 1.48 + Math.sin(t * 2.4) * 0.08, cz], [0.2, t * (1.8 + hl * 3), 0], [1.22, 1.22, 1.22], [0.4, 0.85, 0.95], ringCol, 0.85, 0.2, 0, 0);
+        // Cooling water pipe to central pool
+        const angC = Math.atan2(cx, cz);
+        const lenC = Math.hypot(cx, cz) - 2.2;
+        push(this.meshes.box, [cx * 0.55, 0.06, cz * 0.55], [0, angC, 0], [0.22, 0.08, lenC], [0.14, 0.26, 0.34], [0.06, 0.45, 0.65], 0.7, 0.3, 0, 0);
+      }
+
+      // 4c. Glowing Fiber-Optic Campus Pathways & Walking 3D Engineers / Data Packets
+      for (let i = 0; i < 9; i++) {
+        if ((this.tierLevels[i] || 0) <= 0) continue;
+        const [px, , pz] = this.padPositions[i];
+        const ang = Math.atan2(px, pz);
+        const dist = Math.hypot(px, pz);
+        const segLen = Math.max(0.5, dist - 2.3);
+        const active = (this.tierManagers[i] || 0) > 0 || (i === 0 && this.playerWorkTimer > 0);
+        // Pathway conduit
+        push(this.meshes.box, [px * 0.54, 0.04, pz * 0.54], [0, ang, 0], [0.24, 0.05, segLen],
+          [0.14, 0.19, 0.26], active ? [0.08, 0.52, 0.68] : [0.03, 0.14, 0.2], 0.75, 0.32, 0, 0);
+        // Glowing data packet zipping from station to Core
+        if (active) {
+          const frac = ((t * 0.45 + i * 0.29) % 1);
+          const u = 0.85 - frac * 0.62;
+          push(this.meshes.box, [px * u, 0.16, pz * u], [0, ang + t * 3, 0], [0.2, 0.14, 0.2],
+            [0.3, 0.95, 1.0], [0.35, 1.5, 1.8], 0.4, 0.2, 4, 0.8);
+        }
+        // Walking 3D Courier strolling between Core and station when automated
+        if (i >= 1 && (this.tierManagers[i] || 0) > 0 && i <= 5) {
+          const wave = Math.sin(t * 0.62 + i * 1.9);
+          const u = 0.55 + wave * 0.26;
+          const dir = Math.cos(t * 0.62 + i * 1.9) >= 0 ? ang : ang + Math.PI;
+          const sideX = Math.cos(ang) * 0.42;
+          const sideZ = -Math.sin(ang) * 0.42;
+          const cx = px * u + sideX;
+          const cz = pz * u + sideZ;
+          this.drawCharacter(push, cx, 0.06, cz, dir, t, true, false, i * 2.1);
+        }
+      }
+
+      // 4d. 3D Eco Protesters with Picket Signs when PR drops below 80%
+      if ((this.prLevel || 1) < 0.80) {
+        const count = this.prLevel < 0.60 ? 3 : 2;
+        for (let p = 0; p < count; p++) {
+          const ex = -5.6 + p * 0.85;
+          const ez = 3.8 + (p % 2) * 0.55;
+          const bob = Math.abs(Math.sin(t * 6.5 + p * 1.4)) * 0.12;
+          // Protester body & head
+          push(this.meshes.cyl, [ex, 0.36 + bob, ez], [0, 0.5, 0], [0.36, 0.5, 0.32], [0.55, 0.22, 0.14], [0, 0, 0], 0.15, 0.7, 0, 0);
+          push(this.meshes.sphere, [ex, 0.76 + bob, ez], [0, 0, 0], [0.3, 0.3, 0.3], [0.85, 0.7, 0.58], [0, 0, 0], 0.05, 0.6, 0, 0);
+          // Picket sign pole & glowing orange/red placard
+          push(this.meshes.cyl, [ex + 0.22, 0.9 + bob, ez], [0, 0, 0], [0.05, 1.1, 0.05], [0.5, 0.4, 0.3], [0, 0, 0], 0.2, 0.7, 0, 0);
+          push(this.meshes.box, [ex + 0.22, 1.45 + bob, ez], [0, 0.4, Math.sin(t * 5 + p) * 0.08], [0.62, 0.38, 0.06],
+            [0.95, 0.32, 0.18], [1.4, 0.38, 0.15], 0.2, 0.4, 0, 0);
+        }
       }
 
       // 5. Tier 9: Dyson Matrioshka Crown (Monumental Counter-Rotating Rings above facility)
@@ -1499,12 +1551,14 @@
 
       const w = this.canvas.width;
       const h = this.canvas.height;
+      const aspect = w / Math.max(1, h);
+      const effDist = aspect < 1.0 ? this.dist * Math.min(2.25, 1.38 / Math.max(0.45, aspect)) : this.dist;
       const sx = (Math.random() - 0.5) * this.shake;
       const sy = (Math.random() - 0.5) * this.shake;
       const camPos = [
-        Math.sin(this.yaw) * Math.cos(this.pitch) * this.dist + sx,
-        Math.sin(this.pitch) * this.dist + 1.15 + sy,
-        Math.cos(this.yaw) * Math.cos(this.pitch) * this.dist
+        Math.sin(this.yaw) * Math.cos(this.pitch) * effDist + sx,
+        Math.sin(this.pitch) * effDist + 1.15 + sy,
+        Math.cos(this.yaw) * Math.cos(this.pitch) * effDist
       ];
 
       const proj = mat4Perspective(mat4Create(), 0.76, w / h, 0.2, 80.0);
