@@ -3,25 +3,27 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="description" content="AI Empire — Pure Map-Driven 3D Data Center Tycoon." />
+  <meta name="description" content="AI Empire — Pure Map-Driven 3D Data Center Tycoon with Supply Chains & Story." />
   <title>AI Empire — Map Tycoon</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2310141c'/%3E%3Cpolygon points='16,4 27,10.5 27,21.5 16,28 5,21.5 5,10.5' fill='none' stroke='%2322d3ee' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%232ee59d'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="map-shell">
-    <!-- Ultra-Minimal Top Telemetry Strip (No menus, no clutter) -->
+    <!-- Ultra-Minimal Top Telemetry Strip (Cash, Supply Chain Resources, Token, Weights) -->
     <header class="top-strip">
       <div class="hud-chips">
         <div class="chip-pill cash tabular" id="pill-cash">$4</div>
-        <div class="chip-pill tok tabular" id="pill-tokens">🪙 0</div>
-        <div class="chip-pill dev tabular" id="pill-devs">🧑‍💻 0</div>
-        <div class="chip-pill core tabular" id="pill-weights">🔮 0</div>
+        <div class="chip-pill comp tabular" id="pill-compute" title="Compute (GPU)">⚡ 0</div>
+        <div class="chip-pill data tabular" id="pill-data" title="Training Data">📦 0</div>
+        <div class="chip-pill tok tabular" id="pill-tokens" title="$AI Token">🪙 0</div>
+        <div class="chip-pill core tabular hide-xs" id="pill-weights" title="Model Weights">🔮 0</div>
         <div class="chip-pill rate tabular hide-xs" id="pill-rate">$0/s</div>
       </div>
 
       <div class="top-right-btns">
-        <button class="icon-pill" id="btn-cam-reset" type="button" aria-label="Reset camera" title="Reset Camera">⌖</button>
+        <button class="icon-pill" id="btn-story-log" type="button" aria-label="Story" title="Hikaye">📖</button>
+        <button class="icon-pill" id="btn-cam-reset" type="button" aria-label="Reset camera" title="Kamera">⌖</button>
         <button class="icon-pill" id="btn-lang" type="button" aria-label="Language"><span id="btn-lang-label">TR</span></button>
         <button class="icon-pill" id="btn-mute" type="button" aria-label="Audio">🔊</button>
         <button class="icon-pill" id="btn-settings" type="button" aria-label="Settings">⚙️</button>
@@ -32,7 +34,7 @@
     <div class="top-left-float">
       <button class="obj-badge" id="objective-pill" type="button">
         <span class="obj-dot">🎯</span>
-        <span class="obj-txt" id="obj-title">3 kez Vibe Code yap</span>
+        <span class="obj-txt" id="obj-title">Haritaya 3 kez tıkla</span>
         <span class="obj-rew tabular" id="obj-reward">+$20</span>
       </button>
       <div class="news-mini" id="news-ticker" role="button" tabindex="0">
@@ -45,7 +47,7 @@
     <main class="world-stage" id="stage-pane">
       <canvas id="gl-canvas"></canvas>
 
-      <!-- World-Space Clickable Map Pins (Projected onto every building, Core & Cooling Tower) -->
+      <!-- World-Space Clickable Map Pins -->
       <div class="map-pins-layer" id="map-pins"></div>
 
       <!-- Floating VFX Pops & Funny Character Speech Bubbles -->
@@ -56,7 +58,21 @@
       <button class="drone-hitbox" id="drone-hitbox" type="button" aria-label="Investor Drone"></button>
       <button class="drone-chip" id="drone-alert" type="button">◆ YATIRIMCI DRONE!</button>
 
-      <!-- Tiny Floating Contextual Popover (Opens next to whatever you click on the map!) -->
+      <!-- Compact Guided Onboarding Coach (Bottom-Left, Never Covers Popover) -->
+      <aside class="map-guide" id="map-guide" role="region" aria-label="Guide">
+        <div class="guide-head">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="guide-tag" id="guide-badge">REHBER</span>
+            <span class="guide-step tabular" id="guide-step">1/5</span>
+          </div>
+          <button class="guide-skip" id="btn-guide-skip" type="button">Geç</button>
+        </div>
+        <div class="guide-bar"><div class="guide-bar-fill" id="guide-bar-fill" style="width:20%"></div></div>
+        <div class="guide-title" id="guide-title"></div>
+        <div class="guide-body" id="guide-body"></div>
+      </aside>
+
+      <!-- Compact Floating Contextual Popover -->
       <div class="map-popover" id="map-popover" role="dialog" aria-label="Node Actions">
         <div class="pop-head">
           <strong id="pop-title">Garaj Laptopu</strong>
@@ -65,9 +81,27 @@
         <div class="pop-body" id="pop-body"></div>
       </div>
 
-      <!-- Ultra-Compact Micro-Hint (Fades away after player clicks the map) -->
-      <div class="micro-hint" id="micro-hint">Haritadaki laptopa, binalara ve çekirdeğe tıkla · Sürükleyip döndür</div>
+      <div class="micro-hint" id="micro-hint">Haritaya basılı tutarak çalış · Binalara tıkla · Sürükleyip döndür</div>
     </main>
+  </div>
+
+  <!-- Story Chapter Dialog Modal (A.R.I.A. & Garage-to-Singularity Saga) -->
+  <div class="modal-backdrop" id="modal-story" role="dialog" aria-modal="true">
+    <div class="modal-card story-card">
+      <div class="story-banner">
+        <span class="story-avatar" id="story-avatar">🤖</span>
+        <div>
+          <div class="story-ch-tag" id="story-ch-tag">BÖLÜM 1</div>
+          <h2 class="story-title" id="story-title">Garajda İlk Kıvılcım</h2>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="story-speaker" id="story-speaker">A.R.I.A. (Garaj Yapay Zekası)</div>
+        <p class="story-text" id="story-text"></p>
+        <div class="story-chain-tip" id="story-tip" style="display:none;"></div>
+        <button class="btn btn-primary" id="btn-story-ok" type="button">Devam Et</button>
+      </div>
+    </div>
   </div>
 
   <!-- Investor Drone Modal -->
@@ -106,6 +140,7 @@
         <div class="lang-grid" id="lang-grid"></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button class="btn" id="btn-ad-2x" type="button" style="flex:1;">▶ 2× Kâr (4s)</button>
+          <button class="btn" id="btn-replay-guide" type="button">Rehber</button>
           <button class="btn btn-danger" id="btn-reset-save" type="button">Sıfırla</button>
         </div>
       </div>

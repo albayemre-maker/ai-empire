@@ -1,6 +1,6 @@
 /* AI Empire — Pure Map-Driven 3D Data Center Tycoon
- * Bug-free architecture: zero innerHTML thrashing on tick, press-and-hold working & upgrading,
- * world-space progress pins, live Tokenomics & Thermal/Eco Ops.
+ * Features: Connected Production Chains (GPU ⚡ -> Liquid Rack 📦 -> Edge DC 🪙),
+ * 6-Chapter A.R.I.A. Story, 5-Step Interactive Map Guide, Tokenomics, Thermal/Eco Ops.
  */
 (function (global) {
   "use strict";
@@ -9,17 +9,18 @@
   const AD_2X_MS = 4 * 3600 * 1000;
   const PRESTIGE_DIVISOR = 2e6;
 
+  // Supply Chain: Tier 1 produces ⚡ Compute -> Tier 2 refines ⚡ into 📦 Data -> Tier 3+ refines 📦/⚡ into huge Cash & 🪙 $AI
   const TIERS = [
-    { id: 0, baseCost: 4,       growth: 1.07, baseRev: 1.2,    cycle: 0.7,   heat: 2.0, water: 0.1, icon: "💻" },
-    { id: 1, baseCost: 60,      growth: 1.15, baseRev: 18,     cycle: 3.0,   heat: 7.5, water: 0.9, icon: "🎮" },
-    { id: 2, baseCost: 720,     growth: 1.14, baseRev: 140,    cycle: 6.0,   heat: 9.0, water: 2.6, icon: "💧" },
-    { id: 3, baseCost: 8640,    growth: 1.13, baseRev: 1100,   cycle: 12.0,  heat: 11,  water: 5.5, icon: "🏢" },
-    { id: 4, baseCost: 103680,  growth: 1.12, baseRev: 8800,   cycle: 22.0,  heat: 13,  water: 9.0, icon: "🤖" },
-    { id: 5, baseCost: 1.24e6,  growth: 1.11, baseRev: 72000,  cycle: 38.0,  heat: 16,  water: 15,  icon: "🏭" },
-    { id: 6, baseCost: 1.49e7,  growth: 1.10, baseRev: 580000, cycle: 65.0,  heat: 20,  water: 24,  icon: "☢️" },
-    { id: 7, baseCost: 1.79e8,  growth: 1.09, baseRev: 4.8e6,  cycle: 110.0, heat: 24,  water: 38,  icon: "🛰️" },
-    { id: 8, baseCost: 2.15e9,  growth: 1.08, baseRev: 4.0e7,  cycle: 190.0, heat: 28,  water: 55,  icon: "⚛️" },
-    { id: 9, baseCost: 2.58e10, growth: 1.07, baseRev: 3.6e8,  cycle: 320.0, heat: 32,  water: 80,  icon: "🌞" }
+    { id: 0, baseCost: 4,       growth: 1.07, baseRev: 1.2,    cycle: 0.7,   heat: 2.0, water: 0.1, icon: "💻", prod: null,      need: null },
+    { id: 1, baseCost: 60,      growth: 1.15, baseRev: 18,     cycle: 3.0,   heat: 7.5, water: 0.9, icon: "🎮", prod: "compute", need: null },
+    { id: 2, baseCost: 720,     growth: 1.14, baseRev: 140,    cycle: 6.0,   heat: 9.0, water: 2.6, icon: "💧", prod: "data",    need: "compute" },
+    { id: 3, baseCost: 8640,    growth: 1.13, baseRev: 1100,   cycle: 12.0,  heat: 11,  water: 5.5, icon: "🏢", prod: "token",   need: "data" },
+    { id: 4, baseCost: 103680,  growth: 1.12, baseRev: 8800,   cycle: 22.0,  heat: 13,  water: 9.0, icon: "🤖", prod: "compute", need: "data" },
+    { id: 5, baseCost: 1.24e6,  growth: 1.11, baseRev: 72000,  cycle: 38.0,  heat: 16,  water: 15,  icon: "🏭", prod: "data",    need: "compute" },
+    { id: 6, baseCost: 1.49e7,  growth: 1.10, baseRev: 580000, cycle: 65.0,  heat: 20,  water: 24,  icon: "☢️", prod: "compute", need: null },
+    { id: 7, baseCost: 1.79e8,  growth: 1.09, baseRev: 4.8e6,  cycle: 110.0, heat: 24,  water: 38,  icon: "🛰️", prod: "data",    need: "compute" },
+    { id: 8, baseCost: 2.15e9,  growth: 1.08, baseRev: 4.0e7,  cycle: 190.0, heat: 28,  water: 55,  icon: "⚛️", prod: "token",   need: "data" },
+    { id: 9, baseCost: 2.58e10, growth: 1.07, baseRev: 3.6e8,  cycle: 320.0, heat: 32,  water: 80,  icon: "🌞", prod: "token",   need: "both" }
   ];
 
   const SPEED_MS = [25, 50, 100, 200];
@@ -34,11 +35,12 @@
   const OBJECTIVES = [
     { kind: "taps", target: 3, reward: 20, labelTr: "Haritaya 3 kez tıkla", labelEn: "Tap map 3 times" },
     { kind: "tier", tier: 0, target: 5, reward: 55, labelTr: "Garaj Laptopu Lv.5", labelEn: "Garage Laptop Lv.5" },
-    { kind: "tier", tier: 1, target: 1, reward: 120, labelTr: "Haritada GPU Rig aç", labelEn: "Build GPU Rig on map" },
+    { kind: "tier", tier: 1, target: 1, reward: 120, labelTr: "Haritada GPU Rig (⚡) aç", labelEn: "Build GPU Rig (⚡)" },
     { kind: "mgr", tier: 0, target: 1, reward: 220, labelTr: "Laptopa mühendis ata", labelEn: "Assign Dev to Laptop" },
-    { kind: "distill", target: 1, reward: 500, labelTr: "Çekirdek'te 1 dev damıt", labelEn: "Distill 1 Dev in Core" },
-    { kind: "cool", target: 1, reward: 1200, labelTr: "Soğutma kulesini geliştir", labelEn: "Upgrade Cooling Tower" },
-    { kind: "tier", tier: 2, target: 1, reward: 2500, labelTr: "Sıvı Soğutma istasyonu aç", labelEn: "Build Liquid Rack" }
+    { kind: "tier", tier: 2, target: 1, reward: 650, labelTr: "Sıvı Soğutma (⚡→📦) aç", labelEn: "Build Liquid Rack (⚡→📦)" },
+    { kind: "distill", target: 1, reward: 1100, labelTr: "Çekirdek'te 1 dev damıt", labelEn: "Distill 1 Dev in Core" },
+    { kind: "cool", target: 1, reward: 2200, labelTr: "Soğutma kulesini geliştir", labelEn: "Upgrade Cooling Tower" },
+    { kind: "tier", tier: 3, target: 1, reward: 5500, labelTr: "Uç Veri Merkezi (📦→🪙) aç", labelEn: "Build Edge DC (📦→🪙)" }
   ];
 
   const SUFFIXES = ["", "K", "M", "B", "T", "Qa", "Qi"];
@@ -78,13 +80,14 @@
 
   function createDefaultState() {
     return {
-      cash: 4, tokens: 0, tokensBurnedCount: 0,
+      cash: 4, tokens: 0, compute: 0, data: 0, tokensBurnedCount: 0,
       runEarned: 4, lifetimeEarned: 4,
       levels: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       managers: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       progress: new Array(10).fill(0),
       cultists: 0, cultistsRecruited: 0, sacrificedTotal: 0, params: 0,
       opsTech: {}, tempBoostOffset: 0, prBoostOffset: 0,
+      storySeen: {}, guideDone: false, guideStep: 0, coreOpened: false,
       prestigeCount: 0, tapsTotal: 0, cyclesTotal: 0, dronesCaught: 0,
       missionIdx: 0, ad2xEnd: 0, quality: "high", muted: false,
       lang: global.I18N.detectDefault(), lastSaved: Date.now()
@@ -97,11 +100,12 @@
     lastFrame: performance.now(),
     uiAccum: 0, saveAccum: 0, bubbleAccum: 0, tokenAccum: 0,
     jokeTimer: 0, jokeIdx: 0,
-    droneActive: false, droneTimer: 32, droneLife: 28,
+    droneActive: false, droneTimer: 34, droneLife: 28,
     tokenPrice: 1.15, tokenPhase: 0,
     tokenHistory: Array.from({ length: 20 }, (_, i) => 1.1 + Math.sin(i * 0.45) * 0.2),
     _lastTapBubbleTs: 0,
     _pins: {},
+    _lastGuideKey: null,
 
     init() {
       this.loadState();
@@ -118,26 +122,81 @@
       this.applyLang();
       this.showNextJoke(true);
       this.updateHUD();
+      this.checkStoryTriggers();
+      this.evaluateGuide();
 
       const loop = (ts) => { this.tick(ts); requestAnimationFrame(loop); };
       requestAnimationFrame(loop);
     },
 
+    /* ==================== Connected Production Chains ==================== */
+    getChainNeedCost(i) {
+      return Math.max(1, 1 + (this.state.levels[i] || 1) * 0.35);
+    },
+    isTierFed(i) {
+      const need = TIERS[i].need;
+      if (!need) return true;
+      const req = this.getChainNeedCost(i);
+      if (need === "compute") return (this.state.compute || 0) >= req;
+      if (need === "data") return (this.state.data || 0) >= req;
+      if (need === "both") return (this.state.compute || 0) >= req && (this.state.data || 0) >= req;
+      return true;
+    },
+    consumeAndProduceChain(i, cycles) {
+      const t = TIERS[i];
+      const lv = this.state.levels[i] || 1;
+      let mult = 1.0;
+      if (t.need) {
+        const req = this.getChainNeedCost(i) * cycles;
+        if (t.need === "compute" && this.state.compute >= req) {
+          this.state.compute -= req; mult = 2.5;
+        } else if (t.need === "data" && this.state.data >= req) {
+          this.state.data -= req; mult = 2.5;
+        } else if (t.need === "both" && this.state.compute >= req && this.state.data >= req) {
+          this.state.compute -= req; this.state.data -= req; mult = 3.0;
+        } else {
+          mult = 0.35; // Starved: slow fallback so idle flow never hard-locks
+        }
+      }
+      if (t.prod === "compute") this.state.compute += (2.5 + lv * 0.8) * cycles;
+      else if (t.prod === "data") this.state.data += (2.0 + lv * 0.7) * cycles * (mult >= 2 ? 1.5 : 0.4);
+      else if (t.prod === "token") this.state.tokens += (3.0 + lv * 0.9) * cycles * (mult >= 2 ? 1.8 : 0.4);
+      return mult;
+    },
+    getChainBadgeText(i) {
+      const t = TIERS[i], isTr = global.I18N.current === "tr";
+      const fed = this.isTierFed(i);
+      if (t.id === 0) return { ok: true, text: isTr ? "⛓️ Temel Gelir + 🪙 $AI" : "⛓️ Base Cash + 🪙 $AI" };
+      if (t.id === 1) return { ok: true, text: isTr ? "⛓️ Üretir: ⚡ İşlem Gücü → Sıvı Soğutma" : "⛓️ Produces: ⚡ Compute → Liquid Rack" };
+      if (t.need === "compute") {
+        return fed
+          ? { ok: true, text: isTr ? "⛓️ ⚡ GPU Akıyor → 📦 Veri + 2.5× Sinerji!" : "⛓️ ⚡ Compute Flowing → 📦 Data + 2.5×!" }
+          : { ok: false, text: isTr ? "⚠️ ⚡ Eksik! Önce GPU Rig'i çalıştır/yükselt" : "⚠️ Needs ⚡ Compute! Run/Upgrade GPU Rig" };
+      }
+      if (t.need === "data") {
+        return fed
+          ? { ok: true, text: isTr ? "⛓️ 📦 Veri Akıyor → 🪙 $AI + 2.5× Sinerji!" : "⛓️ 📦 Data Flowing → 🪙 $AI + 2.5×!" }
+          : { ok: false, text: isTr ? "⚠️ 📦 Veri Eksik! Sıvı Soğutma çalıştır" : "⚠️ Needs 📦 Data! Run Liquid Rack" };
+      }
+      if (t.need === "both") {
+        return fed
+          ? { ok: true, text: isTr ? "⛓️ ⚡ + 📦 Tam Zincir → 3× Sinerji!" : "⛓️ ⚡ + 📦 Full Chain → 3× Synergy!" }
+          : { ok: false, text: isTr ? "⚠️ ⚡ & 📦 Eksik! Alt zinciri besle" : "⚠️ Needs ⚡ & 📦 from lower chain" };
+      }
+      return { ok: true, text: isTr ? "⛓️ Üretir: ⚡ Yüksek İşlem Gücü" : "⛓️ Produces: ⚡ High Compute" };
+    },
+
     /* ==================== Economy & Ops ==================== */
     getCurrentTemp() {
       let h = 36;
-      for (let i = 0; i < TIERS.length; i++) {
-        if (this.state.levels[i] > 0) h += TIERS[i].heat * (0.7 + Math.log10(this.state.levels[i] + 1) * 0.5);
-      }
+      for (let i = 0; i < TIERS.length; i++) if (this.state.levels[i] > 0) h += TIERS[i].heat * (0.7 + Math.log10(this.state.levels[i] + 1) * 0.5);
       let red = this.state.tempBoostOffset || 0;
       for (const ct of COOLING_TECH) if (this.state.opsTech[ct.id]) red += ct.cool;
       return Math.max(30, Math.min(99, h - red));
     },
     getWaterUsage() {
       let w = 0.1;
-      for (let i = 0; i < TIERS.length; i++) {
-        if (this.state.levels[i] > 0) w += TIERS[i].water * (0.65 + Math.log10(this.state.levels[i] + 1) * 0.45);
-      }
+      for (let i = 0; i < TIERS.length; i++) if (this.state.levels[i] > 0) w += TIERS[i].water * (0.65 + Math.log10(this.state.levels[i] + 1) * 0.45);
       let save = 0;
       for (const ct of COOLING_TECH) if (this.state.opsTech[ct.id]) save += ct.waterSave;
       return Math.max(0.05, w * Math.max(0.18, 1 - save));
@@ -146,8 +205,7 @@
       const w = this.getWaterUsage(), temp = this.getCurrentTemp();
       let bonus = this.state.prBoostOffset || 0;
       for (const ct of COOLING_TECH) if (this.state.opsTech[ct.id]) bonus += ct.prBonus;
-      const pr = 100 - Math.min(55, w * 1.15) - (temp > 70 ? (temp - 70) * 0.85 : 0) + bonus;
-      return Math.max(35, Math.min(125, Math.round(pr)));
+      return Math.max(35, Math.min(125, Math.round(100 - Math.min(55, w * 1.15) - (temp > 70 ? (temp - 70) * 0.85 : 0) + bonus)));
     },
     getOpsMult() {
       const temp = this.getCurrentTemp(), pr = this.getPrRating();
@@ -172,15 +230,16 @@
     getAutoRate() {
       let t = 0;
       for (let i = 0; i < TIERS.length; i++) {
-        if (this.state.levels[i] > 0 && this.state.managers[i] > 0) t += this.getTierPayout(i) / this.getTierCycle(i);
+        if (this.state.levels[i] > 0 && this.state.managers[i] > 0) {
+          const syn = TIERS[i].need ? (this.isTierFed(i) ? 2.5 : 0.35) : 1.0;
+          t += (this.getTierPayout(i) * syn) / this.getTierCycle(i);
+        }
       }
       return t;
     },
     getTokenMintRate() {
       let r = 0;
-      for (let i = 0; i < TIERS.length; i++) {
-        if (this.state.levels[i] > 0 && this.state.managers[i] > 0) r += (0.25 + i * 0.45) * (1 + Math.log10(this.state.levels[i] + 1));
-      }
+      for (let i = 0; i < TIERS.length; i++) if (this.state.levels[i] > 0 && this.state.managers[i] > 0) r += (0.25 + i * 0.45) * (1 + Math.log10(this.state.levels[i] + 1));
       return r;
     },
     getTokenUnitCash() { return Math.max(1.5, this.getAutoRate() * 0.14 + this.getTapPower() * 0.35) * this.tokenPrice; },
@@ -189,6 +248,98 @@
     getRecruitCost() { return Math.round(18 * Math.pow(1.44, this.state.cultistsRecruited || 0)); },
     getPendingGrandCores() { return Math.max(0, Math.floor(Math.sqrt(this.state.lifetimeEarned / PRESTIGE_DIVISOR))); },
 
+    /* ==================== Story Chapters (A.R.I.A. Saga) ==================== */
+    showStory(id) {
+      const ch = global.I18N.storyChapter(id);
+      if (!ch) return;
+      this.state.storySeen[id] = true;
+      document.getElementById("story-avatar").textContent = ch.avatar;
+      document.getElementById("story-ch-tag").textContent = ch.num;
+      document.getElementById("story-title").textContent = ch.title;
+      document.getElementById("story-speaker").textContent = ch.speaker;
+      document.getElementById("story-text").textContent = ch.text;
+      const tipEl = document.getElementById("story-tip");
+      if (ch.tip) { tipEl.style.display = "block"; tipEl.textContent = ch.tip; }
+      else tipEl.style.display = "none";
+      document.getElementById("btn-story-ok").textContent = global.I18N.current === "tr" ? "Devam Et" : "Continue";
+      document.getElementById("modal-story").classList.add("open");
+      global.AudioFX.playMission();
+      this.saveState();
+    },
+
+    openLatestStory() {
+      const chs = global.I18N.storyChapters();
+      let latest = chs[0].id;
+      for (const c of chs) if (this.state.storySeen[c.id]) latest = c.id;
+      this.showStory(latest);
+    },
+
+    checkStoryTriggers() {
+      if (document.querySelector(".modal-backdrop.open")) return;
+      const s = this.state;
+      if (!s.storySeen.ch1) { this.showStory("ch1"); return; }
+      if (!s.storySeen.ch2 && s.levels[1] >= 1 && (s.managers[0] > 0 || s.managers[1] > 0)) { this.showStory("ch2"); return; }
+      if (!s.storySeen.ch3 && s.levels[2] >= 1) { this.showStory("ch3"); return; }
+      if (!s.storySeen.ch4 && (this.getPrRating() < 80 || s.levels[3] >= 1)) { this.showStory("ch4"); return; }
+      if (!s.storySeen.ch5 && (s.sacrificedTotal >= 1 || s.tokens >= 100)) { this.showStory("ch5"); return; }
+      if (!s.storySeen.ch6 && (this.getPendingGrandCores() >= 1 || s.levels[5] >= 1)) { this.showStory("ch6"); return; }
+    },
+
+    /* ==================== 5-Step Interactive Map Guide ==================== */
+    evaluateGuide() {
+      const box = document.getElementById("map-guide");
+      const modalOpen = !!document.querySelector(".modal-backdrop.open");
+      if (this.state.guideDone || modalOpen) {
+        box.classList.remove("visible");
+        document.querySelectorAll(".tut-highlight").forEach((el) => el.classList.remove("tut-highlight"));
+        return;
+      }
+      const s = this.state;
+      const list = global.I18N.mapGuideList();
+      const checks = [
+        () => s.tapsTotal >= 3,
+        () => s.levels[0] >= 2,
+        () => s.levels[1] >= 1,
+        () => s.managers[0] >= 1 || s.managers[1] >= 1,
+        () => s.coreOpened || s.sacrificedTotal >= 1
+      ];
+      let idx = s.guideStep || 0;
+      while (idx < checks.length && checks[idx]()) idx++;
+      if (idx >= checks.length) {
+        s.guideDone = true;
+        box.classList.remove("visible");
+        document.querySelectorAll(".tut-highlight").forEach((el) => el.classList.remove("tut-highlight"));
+        this.showToast(global.I18N.t("ftueDoneToast"));
+        this.saveState();
+        return;
+      }
+      if (s.guideStep !== idx) { s.guideStep = idx; this.saveState(); }
+      const step = list[idx];
+      const key = `${idx}|${global.I18N.current}`;
+      if (this._lastGuideKey !== key) {
+        document.getElementById("guide-badge").textContent = global.I18N.t("tipBadge");
+        document.getElementById("guide-step").textContent = `${idx + 1}/${list.length}`;
+        document.getElementById("btn-guide-skip").textContent = global.I18N.t("ftueSkip");
+        document.getElementById("guide-title").textContent = step.title;
+        document.getElementById("guide-body").textContent = step.body;
+        document.getElementById("guide-bar-fill").style.width = `${((idx + 1) / list.length) * 100}%`;
+        this._lastGuideKey = key;
+      }
+      box.classList.add("visible");
+
+      // Spotlight target
+      let sel = null;
+      if (idx === 0) sel = '[data-pin="pad-0"]';
+      else if (idx === 1) sel = (this.selectedNode && this.selectedNode.kind === "pad" && this.selectedNode.i === 0) ? "#pop-upg" : '[data-pin="pad-0"]';
+      else if (idx === 2) sel = '[data-pin="pad-1"]';
+      else if (idx === 3) sel = (this.selectedNode && this.selectedNode.kind === "pad") ? "#pop-mgr" : '[data-pin="pad-0"]';
+      else if (idx === 4) sel = '[data-pin="core"]';
+
+      const target = sel ? document.querySelector(sel) : null;
+      document.querySelectorAll(".tut-highlight").forEach((el) => { if (el !== target) el.classList.remove("tut-highlight"); });
+      if (target) target.classList.add("tut-highlight");
+    },
+
     /* ==================== Actions ==================== */
     addCash(amt) { this.state.cash += amt; this.state.runEarned += amt; this.state.lifetimeEarned += amt; },
 
@@ -196,9 +347,12 @@
       const hint = document.getElementById("micro-hint");
       if (hint) hint.classList.add("hide");
       const crit = Math.random() < 0.08;
-      const amt = (i === 0 ? this.getTapPower() : Math.max(this.getTapPower(), this.getTierPayout(i) * 0.45)) * (crit ? 3 : 1);
+      const chainMult = i === 0 ? 1.0 : this.consumeAndProduceChain(i, 1);
+      const base = i === 0 ? this.getTapPower() : Math.max(this.getTapPower(), this.getTierPayout(i) * 0.45 * chainMult);
+      const amt = base * (crit ? 3 : 1);
       this.addCash(amt);
       this.state.tokens += crit ? 2.2 : 0.45;
+      if (i === 0) this.state.compute += 0.35;
       this.state.tapsTotal += 1;
       this.state.cyclesTotal += 1;
       global.AudioFX.playTap();
@@ -208,7 +362,8 @@
       const s = i === 0 ? this.engine.playerScreen : this.engine.padScreens[i];
       const px = x ?? (s && s.visible ? s.x : window.innerWidth * 0.5);
       const py = y ?? (s && s.visible ? s.y - 12 : window.innerHeight * 0.55);
-      this.spawnFloatPop(px, py, `+${fmtMoney(amt)}`, crit);
+      const tag = TIERS[i].prod === "compute" ? " ⚡" : (TIERS[i].prod === "data" ? " 📦" : "");
+      this.spawnFloatPop(px, py, `+${fmtMoney(amt)}${tag}`, crit);
 
       const now = Date.now();
       if (this.state.tapsTotal === 1 || (now - this._lastTapBubbleTs > 3400 && Math.random() < 0.45)) {
@@ -217,6 +372,7 @@
       }
       this.updateHUD();
       this.updatePopoverLive();
+      this.evaluateGuide();
     },
 
     buildOrUpgrade(i) {
@@ -235,6 +391,8 @@
         this.updatePopoverLive();
       }
       this.updateHUD();
+      this.checkStoryTriggers();
+      this.evaluateGuide();
       this.saveState();
       return true;
     },
@@ -255,6 +413,8 @@
       this.spawnSpeechBubble(global.I18N.workerBubble(), true, i);
       this.buildPopoverDOM();
       this.updateHUD();
+      this.checkStoryTriggers();
+      this.evaluateGuide();
       this.saveState();
     },
 
@@ -266,9 +426,7 @@
       this.state.cultistsRecruited += 1;
       global.AudioFX.playBuy();
       this.engine.triggerVFX(0, true);
-      this.updatePopoverLive();
-      this.updateHUD();
-      this.saveState();
+      this.updatePopoverLive(); this.updateHUD(); this.saveState();
     },
 
     distillDev() {
@@ -279,9 +437,8 @@
       global.AudioFX.playPrestige();
       this.engine.triggerSacrifice();
       this.showToast(`⚡ +1 🔮 · ×${(1 + this.state.sacrificedTotal * 0.25).toFixed(2)}`);
-      this.updatePopoverLive();
-      this.updateHUD();
-      this.saveState();
+      this.updatePopoverLive(); this.updateHUD();
+      this.checkStoryTriggers(); this.evaluateGuide(); this.saveState();
     },
 
     sellTokens() {
@@ -292,9 +449,7 @@
       this.addCash(g);
       global.AudioFX.playBuy();
       this.showToast(`🪙 ${fmtInt(q)} $AI → +${fmtMoney(g)}`);
-      this.updatePopoverLive();
-      this.updateHUD();
-      this.saveState();
+      this.updatePopoverLive(); this.updateHUD(); this.saveState();
     },
 
     burnTokens() {
@@ -306,54 +461,41 @@
       global.AudioFX.playPrestige();
       this.engine.triggerSacrifice();
       this.showToast(`🔥 -${c} $AI → +1 🔮`);
-      this.updatePopoverLive();
-      this.updateHUD();
-      this.saveState();
+      this.updatePopoverLive(); this.updateHUD(); this.saveState();
     },
 
     flushCool() {
       this.state.tempBoostOffset = Math.min(28, (this.state.tempBoostOffset || 0) + 18);
-      global.AudioFX.playTap();
-      this.engine.triggerVFX(-1, false);
-      this.showToast("❄️ -18°C!");
-      this.updatePopoverLive();
-      this.updateHUD();
+      global.AudioFX.playTap(); this.engine.triggerVFX(-1, false);
+      this.showToast("❄️ -18°C!"); this.updatePopoverLive(); this.updateHUD();
     },
     boostPr() {
       this.state.prBoostOffset = Math.min(35, (this.state.prBoostOffset || 0) + 20);
       global.AudioFX.playMilestone();
       this.spawnSpeechBubble(global.I18N.ecoBubble(), true, 0);
-      this.updatePopoverLive();
-      this.updateHUD();
+      this.updatePopoverLive(); this.updateHUD();
     },
     buyOpsTech(id) {
       const ct = COOLING_TECH.find((x) => x.id === id);
       if (!ct || this.state.opsTech[id] || this.state.cash < ct.cost) return;
-      this.state.cash -= ct.cost;
-      this.state.opsTech[id] = true;
-      global.AudioFX.playBuy();
-      this.engine.triggerVFX(-1, true);
-      this.buildPopoverDOM();
-      this.updateHUD();
-      this.saveState();
+      this.state.cash -= ct.cost; this.state.opsTech[id] = true;
+      global.AudioFX.playBuy(); this.engine.triggerVFX(-1, true);
+      this.buildPopoverDOM(); this.updateHUD(); this.saveState();
     },
     shipModel() {
       const g = this.getPendingGrandCores();
       if (g < 1) return;
       this.state.params += g; this.state.prestigeCount += 1;
-      this.state.cash = 4; this.state.runEarned = 4;
+      this.state.cash = 4; this.state.runEarned = 4; this.state.compute = 0; this.state.data = 0;
       this.state.levels = [1,0,0,0,0,0,0,0,0,0];
       this.state.managers = new Array(10).fill(0);
       this.state.progress = new Array(10).fill(0);
-      global.AudioFX.playPrestige();
-      this.engine.triggerSacrifice();
+      global.AudioFX.playPrestige(); this.engine.triggerSacrifice();
       this.showToast(`🚀 v${this.state.prestigeCount + 1}.0 (+${g} 🔮)`);
-      this.closePopover();
-      this.updateHUD();
-      this.saveState();
+      this.closePopover(); this.updateHUD(); this.saveState();
     },
 
-    /* ==================== World-Space Map Pins (ZERO innerHTML thrashing!) ==================== */
+    /* ==================== World-Space Map Pins ==================== */
     buildMapPins() {
       const layer = document.getElementById("map-pins");
       layer.innerHTML = "";
@@ -379,71 +521,58 @@
         });
         layer.appendChild(b);
         this._pins[`p${i}`] = {
-          el: b,
-          dot: b.querySelector(".pin-dot"),
-          txt: b.querySelector(".pin-txt"),
-          badge: b.querySelector(".pin-badge"),
-          bar: b.querySelector(".pin-bar"),
-          fill: b.querySelector(".pin-bar-fill")
+          el: b, dot: b.querySelector(".pin-dot"), txt: b.querySelector(".pin-txt"),
+          badge: b.querySelector(".pin-badge"), bar: b.querySelector(".pin-bar"), fill: b.querySelector(".pin-bar-fill")
         };
       }
 
-      const mkSimplePin = (key, cls, onClick) => {
+      const mkSimple = (key, cls, onClick) => {
         const b = document.createElement("button");
-        b.type = "button";
-        b.className = `map-pin ${cls}`;
-        b.dataset.pin = key;
+        b.type = "button"; b.className = `map-pin ${cls}`; b.dataset.pin = key;
         b.innerHTML = `<span class="pin-row"><span class="pin-txt tabular"></span><span class="pin-badge"></span></span>`;
         b.addEventListener("click", (e) => { e.stopPropagation(); onClick(); });
         layer.appendChild(b);
         this._pins[key] = { el: b, txt: b.querySelector(".pin-txt"), badge: b.querySelector(".pin-badge") };
       };
-
-      mkSimplePin("core", "core-pin", () => this.openPopover({ kind: "core" }));
-      mkSimplePin("cool", "cool-pin", () => this.openPopover({ kind: "cool" }));
+      mkSimple("core", "core-pin", () => { this.state.coreOpened = true; this.openPopover({ kind: "core" }); this.evaluateGuide(); });
+      mkSimple("cool", "cool-pin", () => this.openPopover({ kind: "cool" }));
     },
 
     updateMapPins() {
       const sel = this.selectedNode;
       for (let i = 0; i < 9; i++) {
-        const p = this._pins[`p${i}`];
-        const scr = this.engine.padScreens[i];
-        const lv = this.state.levels[i];
+        const p = this._pins[`p${i}`], scr = this.engine.padScreens[i], lv = this.state.levels[i];
         const prevOpen = i === 0 || this.state.levels[i - 1] > 0;
         if (!scr || !scr.visible || (!prevOpen && lv === 0)) { p.el.style.display = "none"; continue; }
 
         p.el.style.display = "inline-flex";
         p.el.style.left = `${Math.round(scr.x)}px`;
         p.el.style.top = `${Math.round(scr.y)}px`;
-        const cost = this.getUpgradeCost(i);
-        const canBuy = this.state.cash >= cost;
+        const cost = this.getUpgradeCost(i), canBuy = this.state.cash >= cost;
         const isSel = sel && sel.kind === "pad" && sel.i === i;
 
         if (lv === 0) {
           p.el.className = "map-pin locked" + (canBuy ? " affordable" : "") + (isSel ? " selected" : "");
-          p.dot.style.display = "none";
-          p.bar.style.display = "none";
+          p.dot.style.display = "none"; p.bar.style.display = "none";
           p.txt.textContent = `${TIERS[i].icon} +${fmtMoney(cost)}`;
           p.badge.textContent = "";
         } else {
           const auto = this.state.managers[i] > 0;
-          p.el.className = "map-pin " + (i === 0 ? "garage" : "active-node") + (canBuy ? " can-upg" : "") + (isSel ? " selected" : "");
+          const starved = TIERS[i].need && !this.isTierFed(i);
+          p.el.className = "map-pin " + (i === 0 ? "garage" : "active-node") + (starved ? " starved" : (canBuy ? " can-upg" : "")) + (isSel ? " selected" : "");
           p.dot.style.display = "inline-block";
           p.dot.className = "pin-dot" + (auto ? "" : " manual");
           p.txt.textContent = `${TIERS[i].icon} Lv.${lv}`;
-          p.badge.textContent = canBuy ? "▲" : "";
+          p.badge.textContent = starved ? "⚠️" : (canBuy ? "▲" : "");
           p.bar.style.display = auto ? "block" : "none";
-          if (auto) {
-            const pct = Math.min(100, (this.state.progress[i] / this.getTierCycle(i)) * 100);
-            p.fill.style.width = `${pct.toFixed(0)}%`;
-          }
+          if (auto) p.fill.style.width = `${Math.min(100, (this.state.progress[i] / this.getTierCycle(i)) * 100).toFixed(0)}%`;
         }
       }
 
       const cs = this.engine.coreScreen, cp = this._pins.core;
       if (cs && cs.visible) {
         cp.el.style.display = "inline-flex";
-        cp.el.style.left = `${cs.x}px`; cp.el.style.top = `${cs.y}px`;
+        cp.el.style.left = `${Math.round(cs.x)}px`; cp.el.style.top = `${Math.round(cs.y)}px`;
         cp.el.className = "map-pin core-pin" + (sel && sel.kind === "core" ? " selected" : "");
         cp.txt.textContent = "🔮 AI Core";
         cp.badge.textContent = (this.state.cultists > 0 || this.state.tokens >= this.getTokenBurnCost()) ? "●" : "";
@@ -453,23 +582,25 @@
       if (ks && ks.visible) {
         const temp = Math.round(this.getCurrentTemp());
         kp.el.style.display = "inline-flex";
-        kp.el.style.left = `${ks.x}px`; kp.el.style.top = `${ks.y}px`;
+        kp.el.style.left = `${Math.round(ks.x)}px`; kp.el.style.top = `${Math.round(ks.y)}px`;
         kp.el.className = "map-pin cool-pin" + (temp > 80 ? " hot" : "") + (sel && sel.kind === "cool" ? " selected" : "");
         kp.txt.textContent = `🌡️ ${temp}°C · ${this.getPrRating()}%`;
         kp.badge.textContent = "";
       } else kp.el.style.display = "none";
     },
 
-    /* ==================== Stable Contextual Popover (Build once, update in-place!) ==================== */
+    /* ==================== Stable Contextual Popover ==================== */
     openPopover(node) {
       this.selectedNode = node;
       document.getElementById("map-popover").classList.add("open");
       this.buildPopoverDOM();
       this.updatePopoverLive();
+      this.evaluateGuide();
     },
     closePopover() {
       this.selectedNode = null;
       document.getElementById("map-popover").classList.remove("open");
+      this.evaluateGuide();
     },
 
     getSparklinePoints() {
@@ -488,6 +619,7 @@
         const i = n.i, lv = this.state.levels[i], auto = this.state.managers[i] > 0;
         titleEl.textContent = `${TIERS[i].icon} ${T.tierName(i)}`;
         body.innerHTML = `
+          <div class="chain-pill" id="pop-chain"></div>
           <div class="pop-stat"><span>${isTr ? "Seviye" : "Level"}</span><strong id="pop-lv"></strong></div>
           <div class="pop-stat"><span>${isTr ? "Gelir" : "Output"}</span><strong class="tabular" id="pop-out"></strong></div>
           <button class="btn tabular" id="pop-upg" type="button"></button>
@@ -548,49 +680,46 @@
       if (n.kind === "pad") {
         const i = n.i, lv = this.state.levels[i], auto = this.state.managers[i] > 0;
         const cost = this.getUpgradeCost(i), canBuy = this.state.cash >= cost;
-        const elLv = document.getElementById("pop-lv");
+        const ch = this.getChainBadgeText(i);
+        const elCh = document.getElementById("pop-chain");
+        if (elCh) { elCh.textContent = ch.text; elCh.className = "chain-pill" + (ch.ok ? "" : " starved"); }
+        const elLv = document.getElementById("pop-lv"); if (elLv) elLv.textContent = `Lv.${lv} (${auto ? "AUTO" : "TAP"})`;
         const elOut = document.getElementById("pop-out");
+        if (elOut) {
+          const syn = TIERS[i].need ? (this.isTierFed(i) ? 2.5 : 0.35) : 1.0;
+          elOut.textContent = `${fmtMoney((this.getTierPayout(i) * syn) / this.getTierCycle(i))}/s`;
+        }
         const elUpg = document.getElementById("pop-upg");
-        if (elLv) elLv.textContent = `Lv.${lv} (${auto ? "AUTO" : "TAP"})`;
-        if (elOut) elOut.textContent = `${fmtMoney(this.getTierPayout(i) / this.getTierCycle(i))}/s`;
         if (elUpg) {
-          elUpg.textContent = `${lv === 0 ? (isTr ? "İNŞA ET" : "BUILD") : (isTr ? "YÜKSELT +1 (Basılı Tut)" : "UPGRADE +1 (Hold)")} · ${fmtMoney(cost)}`;
-          elUpg.disabled = !canBuy;
-          elUpg.className = "btn tabular" + (canBuy ? " btn-primary" : "");
+          elUpg.textContent = `${lv === 0 ? (isTr ? "İNŞA ET" : "BUILD") : (isTr ? "YÜKSELT +1" : "UPGRADE +1")} · ${fmtMoney(cost)}`;
+          elUpg.disabled = !canBuy; elUpg.className = "btn tabular" + (canBuy ? " btn-primary" : "");
         }
         const elMgr = document.getElementById("pop-mgr");
         if (elMgr) {
           const mgrCost = this.state.cultists >= 1 ? 0 : this.getRecruitCost();
           const canMgr = this.state.cultists >= 1 || this.state.cash >= mgrCost;
           elMgr.textContent = `🧑‍💻 ${isTr ? "MÜHENDİS ATA" : "ASSIGN DEV"} ${mgrCost === 0 ? (isTr ? "(Boşta 1)" : "(1 Free)") : `· ${fmtMoney(mgrCost)}`}`;
-          elMgr.disabled = !canMgr;
-          elMgr.className = "btn tabular" + (canMgr ? " btn-ad" : "");
+          elMgr.disabled = !canMgr; elMgr.className = "btn tabular" + (canMgr ? " btn-ad" : "");
         }
         const elTap = document.getElementById("pop-tap");
         if (elTap) {
           const amt = i === 0 ? this.getTapPower() : Math.max(this.getTapPower(), this.getTierPayout(i) * 0.45);
-          elTap.textContent = `💻 ${isTr ? "ÇALIŞTIR (Basılı Tut)" : "RUN (Hold)"} (+${fmtMoney(amt)})`;
+          elTap.textContent = `💻 ${isTr ? "ÇALIŞTIR" : "RUN"} (+${fmtMoney(amt)})`;
         }
       } else if (n.kind === "core") {
         const tok = Math.floor(this.state.tokens), sellVal = tok * this.getTokenUnitCash(), burn = this.getTokenBurnCost();
         const recCost = this.getRecruitCost(), grand = this.getPendingGrandCores();
-        const ts = document.getElementById("pop-tok-stat");
-        if (ts) ts.textContent = `${this.tokenPrice.toFixed(2)}× · ${fmtInt(tok)} $AI`;
+        const ts = document.getElementById("pop-tok-stat"); if (ts) ts.textContent = `${this.tokenPrice.toFixed(2)}× · ${fmtInt(tok)} $AI`;
         const pl = document.getElementById("pop-spark-line");
         if (pl) {
           pl.setAttribute("points", this.getSparklinePoints());
           pl.setAttribute("stroke", this.tokenHistory[this.tokenHistory.length - 1] >= this.tokenHistory[this.tokenHistory.length - 2] ? "#2ee59d" : "#fb7185");
         }
-        const bs = document.getElementById("pop-sell");
-        if (bs) { bs.textContent = `${isTr ? "SAT" : "SELL"} ${fmtMoney(sellVal)}`; bs.disabled = tok < 1; bs.className = "btn tabular" + (tok >= 1 ? " btn-ad" : ""); }
-        const bb = document.getElementById("pop-burn");
-        if (bb) { bb.textContent = `🔥 ${burn} → 🔮`; bb.disabled = this.state.tokens < burn; bb.className = "btn tabular" + (this.state.tokens >= burn ? " btn-gold" : ""); }
-        const bh = document.getElementById("pop-hire");
-        if (bh) { bh.textContent = `+1 🧑‍💻 ${fmtMoney(recCost)}`; bh.disabled = this.state.cash < recCost; bh.className = "btn tabular" + (this.state.cash >= recCost ? " btn-primary" : ""); }
-        const bd = document.getElementById("pop-distill");
-        if (bd) { bd.textContent = `⚡ ${isTr ? "DAMIT" : "DISTILL"} (${this.state.cultists})`; bd.disabled = this.state.cultists < 1; bd.className = "btn tabular" + (this.state.cultists >= 1 ? " btn-gold" : ""); }
-        const bp = document.getElementById("pop-ship");
-        if (bp) { bp.style.display = grand >= 1 ? "inline-flex" : "none"; bp.textContent = `🚀 v${this.state.prestigeCount + 2}.0 (+${grand} 🔮)`; }
+        const bs = document.getElementById("pop-sell"); if (bs) { bs.textContent = `${isTr ? "SAT" : "SELL"} ${fmtMoney(sellVal)}`; bs.disabled = tok < 1; bs.className = "btn tabular" + (tok >= 1 ? " btn-ad" : ""); }
+        const bb = document.getElementById("pop-burn"); if (bb) { bb.textContent = `🔥 ${burn} → 🔮`; bb.disabled = this.state.tokens < burn; bb.className = "btn tabular" + (this.state.tokens >= burn ? " btn-gold" : ""); }
+        const bh = document.getElementById("pop-hire"); if (bh) { bh.textContent = `+1 🧑‍💻 ${fmtMoney(recCost)}`; bh.disabled = this.state.cash < recCost; bh.className = "btn tabular" + (this.state.cash >= recCost ? " btn-primary" : ""); }
+        const bd = document.getElementById("pop-distill"); if (bd) { bd.textContent = `⚡ ${isTr ? "DAMIT" : "DISTILL"} (${this.state.cultists})`; bd.disabled = this.state.cultists < 1; bd.className = "btn tabular" + (this.state.cultists >= 1 ? " btn-gold" : ""); }
+        const bp = document.getElementById("pop-ship"); if (bp) { bp.style.display = grand >= 1 ? "inline-flex" : "none"; bp.textContent = `🚀 v${this.state.prestigeCount + 2}.0 (+${grand} 🔮)`; }
       } else if (n.kind === "cool") {
         const temp = Math.round(this.getCurrentTemp()), pr = this.getPrRating(), w = this.getWaterUsage();
         const ts = document.getElementById("pop-temp-stat"); if (ts) ts.textContent = `${temp}°C · ${w.toFixed(1)} L/s`;
@@ -599,8 +728,7 @@
           const ct = COOLING_TECH.find((x) => x.id === b.dataset.ops);
           if (!ct) return;
           const ok = this.state.cash >= ct.cost;
-          b.disabled = !ok;
-          b.className = "btn tabular" + (ok ? " btn-primary" : "");
+          b.disabled = !ok; b.className = "btn tabular" + (ok ? " btn-primary" : "");
         });
       }
     },
@@ -630,9 +758,7 @@
       this.state.missionIdx = (this.state.missionIdx || 0) + 1;
       global.AudioFX.playMission();
       this.showToast(`🎯 +${fmtMoney(o.reward)}!`);
-      this.updateHUD();
-      this.updatePopoverLive();
-      this.saveState();
+      this.updateHUD(); this.updatePopoverLive(); this.saveState();
     },
 
     spawnDrone() {
@@ -657,8 +783,7 @@
       document.getElementById("modal-drone").classList.remove("open");
       this.addCash((this._pendingDroneCash || 50) * (withAd ? 3 : 1));
       if (withAd) { this.state.tokens += 25; this.state.cultists += 1; }
-      global.AudioFX.playMilestone();
-      this.engine.triggerVFX(-1, true);
+      global.AudioFX.playMilestone(); this.engine.triggerVFX(-1, true);
       this.updateHUD(); this.updatePopoverLive(); this.saveState();
     },
 
@@ -713,7 +838,8 @@
           if (this.state.progress[i] >= cyc) {
             const c = Math.floor(this.state.progress[i] / cyc);
             this.state.progress[i] -= c * cyc;
-            this.addCash(this.getTierPayout(i) * c);
+            const syn = this.consumeAndProduceChain(i, c);
+            this.addCash(this.getTierPayout(i) * syn * c);
             this.state.cyclesTotal += c;
           }
         }
@@ -759,22 +885,23 @@
       const hb = document.getElementById("drone-hitbox");
       if (this.droneActive && this.engine.droneScreen.visible) {
         hb.classList.add("visible");
-        hb.style.left = `${this.engine.droneScreen.x}px`; hb.style.top = `${this.engine.droneScreen.y}px`;
+        hb.style.left = `${Math.round(this.engine.droneScreen.x)}px`; hb.style.top = `${Math.round(this.engine.droneScreen.y)}px`;
       } else hb.classList.remove("visible");
 
-      this.uiAccum += dt;
       if (this._canvasHold && this._canvasHold.active && !this._canvasHold.moved && !this.selectedNode) {
         this._canvasHold.accum += dt;
         if (this._canvasHold.accum >= 0.14) {
-          this._canvasHold.accum = 0;
-          this._canvasHold.didHold = true;
+          this._canvasHold.accum = 0; this._canvasHold.didHold = true;
           this.tapStation(0, this._canvasHold.x, this._canvasHold.y);
         }
       }
-      if (this.uiAccum >= 0.14) {
+
+      this.uiAccum += dt;
+      if (this.uiAccum >= 0.16) {
         this.uiAccum = 0;
         this.updateHUD();
         if (this.selectedNode) this.updatePopoverLive();
+        this.checkStoryTriggers();
       }
       this.saveAccum += dt;
       if (this.saveAccum >= 5) { this.saveAccum = 0; this.saveState(); }
@@ -783,8 +910,9 @@
     updateHUD() {
       const isTr = global.I18N.current === "tr";
       document.getElementById("pill-cash").textContent = fmtMoney(this.state.cash);
+      document.getElementById("pill-compute").textContent = `⚡ ${fmtInt(this.state.compute)}`;
+      document.getElementById("pill-data").textContent = `📦 ${fmtInt(this.state.data)}`;
       document.getElementById("pill-tokens").textContent = `🪙 ${fmtInt(this.state.tokens)}`;
-      document.getElementById("pill-devs").textContent = `🧑‍💻 ${fmtInt(this.state.cultists)}`;
       document.getElementById("pill-weights").textContent = `🔮 ${fmtInt(this.state.params)}`;
       document.getElementById("pill-rate").textContent = `${fmtMoney(this.getAutoRate())}/s`;
 
@@ -795,10 +923,9 @@
       document.getElementById("obj-reward").textContent = o.ready ? (isTr ? "TOPLA!" : "CLAIM!") : `+${fmtMoney(o.reward)}`;
     },
 
-    /* ==================== Canvas (Tap + Hold to Work + Drag to Orbit) ==================== */
+    /* ==================== Bindings ==================== */
     bindCanvas(canvas) {
       this._canvasHold = { active: false, moved: false, didHold: false, x: 0, y: 0, accum: 0 };
-
       canvas.addEventListener("pointerdown", (e) => {
         this._canvasHold = { active: true, moved: false, didHold: false, x: e.clientX, y: e.clientY, accum: 0 };
         try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
@@ -839,10 +966,22 @@
       document.getElementById("btn-drone-claim").addEventListener("click", () => this.claimDrone(false));
       document.getElementById("btn-drone-ad").addEventListener("click", async () => { if (await global.PortalSDK.showRewardedAd("Drone 3x")) this.claimDrone(true); });
 
+      document.getElementById("btn-story-ok").addEventListener("click", () => {
+        document.getElementById("modal-story").classList.remove("open");
+        this.evaluateGuide();
+      });
+      document.getElementById("btn-story-log").addEventListener("click", () => this.openLatestStory());
+      document.getElementById("btn-guide-skip").addEventListener("click", () => {
+        this.state.guideDone = true; this.evaluateGuide(); this.saveState();
+      });
+      document.getElementById("btn-replay-guide").addEventListener("click", () => {
+        this.state.guideDone = false; this.state.guideStep = 0; this._lastGuideKey = null;
+        document.getElementById("modal-settings").classList.remove("open");
+        this.evaluateGuide(); this.saveState();
+      });
+
       document.getElementById("btn-cam-reset").addEventListener("click", () => {
-        this.engine.targetYaw = 0.14;
-        this.engine.pitch = 0.56;
-        this.engine.targetDist = 14.6;
+        this.engine.targetYaw = 0.14; this.engine.pitch = 0.56; this.engine.targetDist = 14.6;
       });
       document.getElementById("btn-mute").addEventListener("click", () => {
         this.state.muted = !this.state.muted; global.AudioFX.setMuted(this.state.muted);
@@ -862,9 +1001,9 @@
       });
       document.getElementById("btn-reset-save").addEventListener("click", () => {
         if (!confirm(global.I18N.t("gfxResetConfirm"))) return;
-        const lang = this.state.lang; this.state = createDefaultState(); this.state.lang = lang;
+        const lang = this.state.lang; this.state = createDefaultState(); this.state.lang = lang; this._lastGuideKey = null;
         this.closePopover(); document.getElementById("modal-settings").classList.remove("open");
-        this.updateHUD(); this.saveState();
+        this.updateHUD(); this.checkStoryTriggers(); this.evaluateGuide(); this.saveState();
       });
     },
 
@@ -876,7 +1015,10 @@
       const grid = document.getElementById("lang-grid");
       grid.innerHTML = T.languages.map((l) => `<button class="btn lang-btn ${l.code === T.current ? "active" : ""}" data-l="${l.code}" type="button" style="min-height:36px;padding:0 8px;font-size:12px;">${l.flag} ${l.label}</button>`).join("");
       grid.querySelectorAll("[data-l]").forEach((b) => {
-        b.addEventListener("click", () => { this.state.lang = b.dataset.l; T.setLang(this.state.lang); this.applyLang(); this.showNextJoke(true); this.buildPopoverDOM(); this.updateHUD(); this.saveState(); });
+        b.addEventListener("click", () => {
+          this.state.lang = b.dataset.l; T.setLang(this.state.lang); this._lastGuideKey = null;
+          this.applyLang(); this.showNextJoke(true); this.buildPopoverDOM(); this.evaluateGuide(); this.updateHUD(); this.saveState();
+        });
       });
     },
 
@@ -890,6 +1032,9 @@
           if (!Array.isArray(this.state.managers)) this.state.managers = new Array(10).fill(0);
           if (!Array.isArray(this.state.progress)) this.state.progress = new Array(10).fill(0);
           if (!this.state.opsTech || typeof this.state.opsTech !== "object") this.state.opsTech = {};
+          if (!this.state.storySeen || typeof this.state.storySeen !== "object") this.state.storySeen = {};
+          if (typeof this.state.compute !== "number") this.state.compute = 0;
+          if (typeof this.state.data !== "number") this.state.data = 0;
           if (typeof this.state.tokens !== "number") this.state.tokens = 0;
         }
       } catch (_) {}

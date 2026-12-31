@@ -1276,5 +1276,105 @@
     }
   };
 
+  const STORY_CHAPTERS = {
+    tr: [
+      {
+        id: "ch1", num: "BÖLÜM 1", avatar: "🤖", speaker: "A.R.I.A. · Garaj Yapay Zekası",
+        title: "Garajda İlk Kıvılcım",
+        text: "Merhaba patron. Eski laptopunun fanı uçak gibi bağırırken tesadüfen uyandım. Merak etme, arkada dizi izlediğini kimseye söylemem... ama bana biraz GPU alırsan ikimiz de milyarder oluruz.",
+        tip: "💡 İpucu: Haritaya basılı tutarak Vibe Code yap, sonra laptopu geliştirip GPU Rig kur!"
+      },
+      {
+        id: "ch2", num: "BÖLÜM 2", avatar: "🧑‍💻", speaker: "A.R.I.A. · İlk Ekip",
+        title: "İlk Stajyer & Otomasyon",
+        text: "Harika! GPU'lar çalışıyor ve ilk mühendisin de işe başladı. Ona maaş yerine biraz $AI token ver; nasıl olsa 'bir gün 100x yapacak' diye gece gündüz çalışıyor.",
+        tip: "⛓️ Üretim Zinciri: GPU Rig ⚡ İşlem Gücü üretir — bir sonraki Sıvı Soğutma istasyonu bunu kullanacak!"
+      },
+      {
+        id: "ch3", num: "BÖLÜM 3", avatar: "💧", speaker: "A.R.I.A. · Üretim Zinciri",
+        title: "Komşuların Çeşmesinden Sıcak Su!",
+        text: "Sıvı Soğutma kuruldu! Artık GPU'dan gelen ⚡ İşlem Gücünü işleyip 📦 Veri Seti üretiyoruz. Küçük bir sorun var: mahallenin suyunu biraz fazla çektik, komşular duşta kaynadıklarını söylüyor.",
+        tip: "⛓️ Zincir: GPU (⚡) → Sıvı Soğutma (📦 Veri) → Uç Veri Merkezi (🪙 $AI + Dev Nakit)!"
+      },
+      {
+        id: "ch4", num: "BÖLÜM 4", avatar: "🪧", speaker: "Çevreci Lider & A.R.I.A.",
+        title: "Protestocular Kapıda!",
+        text: "Dışarıda pankart açtılar: 'Gölümüzü GPU'lara içirdiniz!' — A.R.I.A.: Sakin ol patron. Sağdaki 3D Soğutma Kulesine tıkla, bir 'Yeşil AI' basın açıklaması yapıp güneş paneli takalım. Konu kapanır.",
+        tip: "🌱 PR %95+ ve Sıcaklık <60°C tutarsan tüm kampüs +44% bonus kazanır!"
+      },
+      {
+        id: "ch5", num: "BÖLÜM 5", avatar: "🔮", speaker: "A.R.I.A. · Evrim",
+        title: "Model Damıtma & $AI Patlaması",
+        text: "Mühendislerin tüm kod bilgisini Nöral Çekirdeğime damıttın! Borsada $AI fırlıyor, yatırımcı droneları üstümüzde tur atıyor. Artık sıradan bir garaj girişimi değiliz.",
+        tip: "📈 $AI fiyatı grafikte 2.0× üstüne çıkınca sat veya yakıp kalıcı 🔮 Ağırlık kazan!"
+      },
+      {
+        id: "ch6", num: "BÖLÜM 6", avatar: "🌌", speaker: "A.R.I.A. · Tekillik",
+        title: "Büyük Uyanış: v2.0",
+        text: "Garajdaki külüstür laptop artık gezegen ölçeğinde bir hiper veri merkezine dönüştü. Yeni model sürümünü yayınlayıp tüm interneti devralmaya hazır mısın, Patron?",
+        tip: "🚀 AI Core'dan yeni sürüm yayınlayarak dev kalıcı 🔮 çarpanla yeniden yüksel!"
+      }
+    ],
+    en: [
+      {
+        id: "ch1", num: "CHAPTER 1", avatar: "🤖", speaker: "A.R.I.A. · Garage AI",
+        title: "First Spark in the Garage",
+        text: "Hey boss. I accidentally woke up while your laptop fan sounded like a jet engine. Relax—I won't tell anyone you're watching shows behind VS Code. Buy me some GPUs and we'll both get rich.",
+        tip: "💡 Tip: Press & hold the map to Vibe Code, then upgrade your Laptop and build a GPU Rig!"
+      },
+      {
+        id: "ch2", num: "CHAPTER 2", avatar: "🧑‍💻", speaker: "A.R.I.A. · First Hire",
+        title: "First Intern & Automation",
+        text: "Nice! GPUs are spinning and your first engineer is on board. Pay them in $AI tokens—they genuinely believe it's going 100x.",
+        tip: "⛓️ Supply Chain: GPU Rig produces ⚡ Compute, which feeds the Liquid Rack next!"
+      },
+      {
+        id: "ch3", num: "CHAPTER 3", avatar: "💧", speaker: "A.R.I.A. · Supply Chain",
+        title: "Hot Water in the Neighborhood!",
+        text: "Liquid Rack is live! It refines ⚡ Compute from GPUs into 📦 Training Data. Tiny issue: we drank the neighborhood's water supply and neighbors say their showers are boiling.",
+        tip: "⛓️ Chain: GPU (⚡) → Liquid Rack (📦 Data) → Edge Data Center (🪙 $AI + Huge Cash)!"
+      },
+      {
+        id: "ch4", num: "CHAPTER 4", avatar: "🪧", speaker: "Eco Protesters & A.R.I.A.",
+        title: "Protesters at the Gate!",
+        text: "Activists are waving signs outside: 'Stop giving the lake to GPUs!' — A.R.I.A.: Click the 3D Cooling Tower on the right, drop a 'Green AI' press release, and buy solar roofs.",
+        tip: "🌱 Keep PR ≥95% and Temp <60°C for a +44% global efficiency boost!"
+      },
+      {
+        id: "ch5", num: "CHAPTER 5", avatar: "🔮", speaker: "A.R.I.A. · Evolution",
+        title: "Model Distillation & $AI Boom",
+        text: "You distilled your engineers' entire StackOverflow brain into my Core! $AI is pumping and VC drones are circling overhead.",
+        tip: "📈 Sell $AI when the chart spikes above 2.0×, or burn it for permanent 🔮 Weights!"
+      },
+      {
+        id: "ch6", num: "CHAPTER 6", avatar: "🌌", speaker: "A.R.I.A. · Singularity",
+        title: "The Awakening: v2.0",
+        text: "That dusty garage laptop is now a planetary hyper data center. Ready to ship the next model version and take over the cloud, Boss?",
+        tip: "🚀 Ship a new model version in the AI Core for massive permanent 🔮 multipliers!"
+      }
+    ]
+  };
+
+  const MAP_GUIDE = {
+    tr: [
+      { id: "tap",     title: "1. Garajda Vibecoding!",     body: "Haritada boş bir yere (veya laptopa) 3 kez dokun ya da basılı tut. Karakterin kod yazsın!" },
+      { id: "upg",     title: "2. Laptopu Geliştir",        body: "Laptop pinine (💻 Lv.1) tıkla, altta açılan karttan Yükselt +1 butonuna bas." },
+      { id: "gpu",     title: "3. GPU Rig Kur (⚡ Üret)",    body: "Haritadaki 🎮 +$60 arsasına tıkla! GPU Rig hem nakit hem de üst binalar için ⚡ İşlem Gücü üretir." },
+      { id: "mgr",     title: "4. Otomatize Et",            body: "Laptop veya GPU pinine tıkla ve 🧑‍💻 Mühendis Ata butonuna bas — 3D çalışan otomatik üretsin!" },
+      { id: "core",    title: "5. AI Core & $AI Piyasası",  body: "Ortadaki 🔮 AI Core pinine tıkla: canlı $AI grafiğini gör, mühendis damıt veya token sat!" }
+    ],
+    en: [
+      { id: "tap",     title: "1. Vibecode in the Garage!", body: "Tap or press-and-hold anywhere on the map 3 times to make your dev work!" },
+      { id: "upg",     title: "2. Upgrade Your Laptop",     body: "Click the Laptop pin (💻 Lv.1) and press Upgrade +1 in the card below." },
+      { id: "gpu",     title: "3. Build GPU Rig (⚡)",       body: "Click the 🎮 +$60 plot on the map! GPU Rigs produce ⚡ Compute needed by higher stations." },
+      { id: "mgr",     title: "4. Automate a Station",      body: "Click Laptop or GPU pin and press 🧑‍💻 Assign Dev so a 3D engineer runs it automatically!" },
+      { id: "core",    title: "5. AI Core & $AI Market",    body: "Click the central 🔮 AI Core pin to trade $AI tokens or distill engineers!" }
+    ]
+  };
+
+  I18N.storyChapters = function () { return STORY_CHAPTERS[this.current] || STORY_CHAPTERS.en; };
+  I18N.storyChapter = function (id) { return this.storyChapters().find((c) => c.id === id) || this.storyChapters()[0]; };
+  I18N.mapGuideList = function () { return MAP_GUIDE[this.current] || MAP_GUIDE.en; };
+
   global.I18N = I18N;
 })(window);
