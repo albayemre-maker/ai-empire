@@ -1,313 +1,154 @@
-/* AI Empire v3 — Authentic AdVenture Capitalist + AdVenture Communist Core
- * - Exact AdCap Earth 10-tier curve (costs, coefficients, cycle times, manager costs, speed halvings)
- * - Authentic AdComm mission queues per Rank (2 slots Ranks 1–2, 3 slots Rank 3+, 7 mission types)
- * - Zero confusing Compute Burst button: tap facilities directly (or 3D core to start idle manual tiers)
- * - Textless 3D-tracked drone hit target (no text floating over the 3D drone)
- * - True contextual in-game guide tips (appear naturally when relevant, never stacked back-to-back)
+/* AI Empire — Idle Cult & Data Center Tycoon Game Logic
+ * Clean Idle Cult Empire Tycoon UX: 3D Garage -> Data Center, Vibe-Coding Tap,
+ * Speech Bubbles, Cultist Managers, Sacrifice Altar, and R&D Boosts.
  */
 (function (global) {
   "use strict";
 
   const SAVE_KEY = "ai_empire_v4_save";
+  const AD_2X_MS = 4 * 3600 * 1000;
+  const AD_WARP_COOLDOWN_MS = 15 * 60 * 1000;
+  const PRESTIGE_DIVISOR = 2e6;
 
-  /* ==================== Exact AdVenture Capitalist 10-Tier Curve ==================== */
   const TIERS = [
-    { id: 0, icon: "LT", baseCost: 3.738,        costMult: 1.07, baseRev: 1,           cycle: 0.6,     mgrCost: 1000 },
-    { id: 1, icon: "GP", baseCost: 60,           costMult: 1.15, baseRev: 60,          cycle: 3.0,     mgrCost: 15000 },
-    { id: 2, icon: "LQ", baseCost: 720,          costMult: 1.14, baseRev: 540,         cycle: 6.0,     mgrCost: 100000 },
-    { id: 3, icon: "DC", baseCost: 8640,         costMult: 1.13, baseRev: 4320,        cycle: 12.0,    mgrCost: 500000 },
-    { id: 4, icon: "BF", baseCost: 103680,       costMult: 1.12, baseRev: 51840,       cycle: 24.0,    mgrCost: 1200000 },
-    { id: 5, icon: "MF", baseCost: 1244160,      costMult: 1.11, baseRev: 622080,      cycle: 96.0,    mgrCost: 10000000 },
-    { id: 6, icon: "FC", baseCost: 14929920,     costMult: 1.10, baseRev: 7464960,     cycle: 384.0,   mgrCost: 111111111 },
-    { id: 7, icon: "LU", baseCost: 179159040,    costMult: 1.09, baseRev: 89579520,    cycle: 1536.0,  mgrCost: 555555555 },
-    { id: 8, icon: "QS", baseCost: 2149908480,   costMult: 1.08, baseRev: 1074954240,  cycle: 6144.0,  mgrCost: 10000000000 },
-    { id: 9, icon: "DS", baseCost: 25798901760,  costMult: 1.07, baseRev: 29668737024, cycle: 36864.0, mgrCost: 100000000000 }
+    { id: 0, baseCost: 4,      growth: 1.07, baseRev: 1.2,    cycle: 0.7 },
+    { id: 1, baseCost: 60,     growth: 1.15, baseRev: 18,     cycle: 3.0 },
+    { id: 2, baseCost: 720,    growth: 1.14, baseRev: 140,    cycle: 6.0 },
+    { id: 3, baseCost: 8640,   growth: 1.13, baseRev: 1100,   cycle: 12.0 },
+    { id: 4, baseCost: 103680, growth: 1.12, baseRev: 8800,   cycle: 22.0 },
+    { id: 5, baseCost: 1.24e6, growth: 1.11, baseRev: 72000,  cycle: 38.0 },
+    { id: 6, baseCost: 1.49e7, growth: 1.10, baseRev: 580000, cycle: 65.0 },
+    { id: 7, baseCost: 1.79e8, growth: 1.09, baseRev: 4.8e6,  cycle: 110.0 },
+    { id: 8, baseCost: 2.15e9, growth: 1.08, baseRev: 4.0e7,  cycle: 190.0 },
+    { id: 9, baseCost: 2.58e10,growth: 1.07, baseRev: 3.6e8,  cycle: 320.0 }
   ];
 
   const SPEED_MILESTONES = [25, 50, 100, 200, 300, 400];
-  const PROFIT_MILESTONES = [500, 600, 750, 1000];
+  const PROFIT_MILESTONES = [150, 250, 500];
 
-  const UPGRADES = [
-    { id: "u0",  name: "Garage Ramen Sprint",           nameTr: "Garaj Noodle Maratonu",              quote: "6 months of instant noodles + 1 folding table = unicorn.",      quoteTr: "6 ay hazır noodle + 1 katlanır masa = unicorn.",                       cost: 5000,            type: "tier",  tier: 0, mult: 3 },
-    { id: "u1",  name: "Leather Jacket Keynote",        nameTr: "Deri Ceketli Lansman",               quote: "The more GPUs you buy, the more you save!",                     quoteTr: "Ne kadar çok GPU alırsan o kadar tasarruf edersin!",                    cost: 35000,           type: "tier",  tier: 1, mult: 3 },
-    { id: "u2",  name: "Artisanal Mineral Oil",         nameTr: "El Yapımı Mineral Yağ",              quote: "Still cheaper per liter than printer cyan ink.",                quoteTr: "Litresi hâlâ yazıcı kartuşundan daha ucuz.",                            cost: 250000,          type: "tier",  tier: 2, mult: 3 },
-    { id: "u3",  name: "$999 Pro Monitor Stand",        nameTr: "$999 Pro Monitör Ayağı",             quote: "Our bravest aluminum rectangle yet.",                           quoteTr: "Şimdiye kadarki en cesur alüminyum dikdörtgenimiz.",                    cost: 500000,          type: "tier",  tier: 3, mult: 3 },
-    { id: "u4",  name: "Windows 99% Update Blocker",    nameTr: "Windows %99 Güncelleme Kalkanı",     quote: "No more forced reboots mid-training.",                          quoteTr: "Eğitimin ortasında zorla yeniden başlatmaya son.",                      cost: 1500000,         type: "all",   mult: 2 },
-    { id: "u5",  name: "Low-Poly Cyber-Arms",           nameTr: "Düşük Poligonlu Siber Kollar",       quote: "Looks like an LOD bug, lifts 4 tons.",                          quoteTr: "3D render hatası gibi duruyor ama 4 ton kaldırıyor.",                   cost: 5000000,         type: "tier",  tier: 4, mult: 3 },
-    { id: "u6",  name: "Closed-Source Open Weights",    nameTr: "Kapalı Kaynaklı 'Açık' Ağırlıklar",  quote: "Proudly open-sourced the logo and README.",                     quoteTr: "Logomuzu ve README dosyamızı gururla açık kaynak yaptık.",              cost: 25000000,        type: "tier",  tier: 5, mult: 3 },
-    { id: "u7",  name: "'Agentic' Pitch Deck",          nameTr: "'Agentic' Yatırımcı Sunumu",         quote: "Say 'Agentic' 14 times per slide to unlock $50M.",              quoteTr: "Slaytta 14 kez 'Agentic' de, $50M yatırım anında gelsin.",              cost: 50000000,        type: "all",   mult: 3 },
-    { id: "u8",  name: "Clippy's Revenge (+10% Crit)",  nameTr: "Ataş Asistan'ın İntikamı (+%10)",    quote: "Looks like you're building AGI! Need help?",                    quoteTr: "Görünüşe göre AGI kuruyorsun! Yardım edeyim mi?",                       cost: 120000000,       type: "crit",  add: 0.10 },
-    { id: "u9",  name: "Polite Apology Filter",         nameTr: "Kibar Özür Filtresi",                quote: "4-paragraph apology after melting the power grid.",             quoteTr: "Şebekeyi erittikten sonra 4 paragraf kibar özür yazar.",                cost: 500000000,       type: "tier",  tier: 6, mult: 3 },
-    { id: "u10", name: "Mars Missed Delivery",          nameTr: "Mars'ı Iskalayan Kargo",             quote: "Aimed for Mars, landed right on our Lunar Uplink.",             quoteTr: "Mars'a fırlatıldı, yanlışlıkla Ay Uydumuza indi.",                      cost: 1500000000,      type: "tier",  tier: 7, mult: 3 },
-    { id: "u11", name: "14nm++++++++++ Stabilizer",     nameTr: "14nm++++++++++ Dengeleyici",         quote: "Legacy chipmaker swears one more '+' fixes it.",                quoteTr: "Köklü çip devi bir '+' daha eklerse çözüleceğine yeminli.",             cost: 8000000000,      type: "tier",  tier: 8, mult: 3 },
-    { id: "u12", name: "Dark Mode for Earth",           nameTr: "Dünya için Karanlık Mod",            quote: "PR spin for accidentally eclipsing 3 countries.",               quoteTr: "Yanlışlıkla 3 ülkeyi karartmanın halkla ilişkiler kılıfı.",             cost: 25000000000,     type: "tier",  tier: 9, mult: 3 },
-    { id: "u13", name: "Domain '.ai' Valuation Hack",   nameTr: "'.ai' Alan Adı Değerleme Hilesi",    quote: "Swapped .com for .ai — instant 3× valuation.",                  quoteTr: ".com'u .ai yapınca şirket değeri anında 3'e katlandı.",                 cost: 75000000000,     type: "all",   mult: 3 },
-    { id: "u14", name: "3 AM Vibe-Code Compiler",       nameTr: "Gece 3 Vibe-Coding Derleyicisi",     quote: "18,000 lines of AI code. Works. Do not touch it.",              quoteTr: "18.000 satır AI kodu. Çalışıyor. Sakın dokunma.",                       cost: 300000000000,    type: "speed", mult: 1.5 },
-    { id: "u15", name: "Friday-Fired, Monday-Rehired",  nameTr: "Cuma Kovul, Pazartesi Geri Dön",     quote: "Peak Silicon Valley boardroom drama unlocks ×5.",               quoteTr: "Zirve yönetim kurulu draması ×5 sinerji açar.",                         cost: 2500000000000,   type: "all",   mult: 5 },
-    { id: "u16", name: "2012 Garage Laptop Miracle",    nameTr: "2012 Garaj Laptopu Mucizesi",        quote: "Still holding up half the global cloud alone.",                 quoteTr: "Hâlâ küresel bulutun yarısını tek başına ayakta tutuyor.",              cost: 10000000,        type: "tier",  tier: 0, mult: 5 },
-    { id: "u17", name: "$6M Budget Shock Array",        nameTr: "$6M Bütçe Şoku Dizisi",              quote: "400 Silicon Valley pitch decks burst into flames.",             quoteTr: "Silikon Vadisi'nde 400 sunumu anında çöpe attırdı.",                    cost: 100000000,       type: "tier",  tier: 1, mult: 5 },
-    { id: "u18", name: "Neon Energy Drink Coolant",     nameTr: "Enerji İçecekli Soğutma",            quote: "Intern spilled caffeine in the tank — GPUs never sleep.",       quoteTr: "Stajyer tanka enerji içeceği döktü — GPU'lar hiç uyumuyor.",            cost: 1000000000,      type: "tier",  tier: 2, mult: 5 },
-    { id: "u19", name: "Killed Chat App #4 Vault",      nameTr: "4. Kapatılan Mesajlaşma Kasası",     quote: "Launched Monday, shut down Wednesday lunch.",                   quoteTr: "Pazartesi açıldı, Çarşamba öğle arasında fişi çekildi.",                cost: 10000000000,     type: "tier",  tier: 3, mult: 5 },
-    { id: "u20", name: "VR Legs Firmware v2",           nameTr: "VR Bacak Yazılımı v2",               quote: "Avatars finally got legs; checking if anyone logged in.",       quoteTr: "Avatarlara bacak geldi; içeride kimse var mı bakılıyor.",               cost: 100000000000,    type: "tier",  tier: 4, mult: 5 },
-    { id: "u21", name: "Per-Core License Shield",       nameTr: "Çekirdek Başı Lisans Kalkanı",       quote: "Dodged a quadrillion-dollar database audit bill.",              quoteTr: "Dyson güneş aynası lisansından katrilyon dolar kurtardı.",              cost: 100000000000000, type: "all",   mult: 7 }
+  const ALTAR_PERKS = [
+    { id: "ap0", cost: 2,  name: "Vibe Coding Overdrive", nameTr: "Vibe Coding Ustalığı", desc: "3× Tap & Garage Profit", descTr: "3× Tıklama ve Garaj Kârı", type: "tap", mult: 3 },
+    { id: "ap1", cost: 5,  name: "Zero-Sleep Espresso",   nameTr: "Uykusuzluk Kahvesi",   desc: "2× All Station Speed",  descTr: "Tüm İstasyonlarda 2× Hız", type: "speed", mult: 2 },
+    { id: "ap2", cost: 10, name: "Cult Recruitment Drive",nameTr: "Tarikat Mıknatısı",    desc: "50% Cheaper Cultists",  descTr: "%50 Ucuz Mürit Çağırma",   type: "recruit", mult: 0.5 },
+    { id: "ap3", cost: 22, name: "Production Bug Blessing",nameTr: "Prod Bug Bereketi",   desc: "3× All Profit",         descTr: "Tüm Kârlarda 3×",          type: "all", mult: 3 },
+    { id: "ap4", cost: 45, name: "Crit Bug Multiplier",   nameTr: "Kritik Bug Patlaması", desc: "Crit = 6× Payout",      descTr: "Kritik Vuruş 6× Öder",     type: "crit", mult: 6 },
+    { id: "ap5", cost: 100,name: "Singularity Doctrine",  nameTr: "Tekillik Doktrini",    desc: "5× Global Profit",      descTr: "5× Küresel Kâr",           type: "all", mult: 5 }
   ];
 
-  /* ==================== AdComm-Style 22 Collectible Cards (4 Rarities) ==================== */
-  const RARITY_META = {
-    common:  { order: 0, baseCopies: 2, copyGrowth: 2.2, baseShards: 40 },
-    rare:    { order: 1, baseCopies: 2, copyGrowth: 2.2, baseShards: 80 },
-    epic:    { order: 2, baseCopies: 1, copyGrowth: 2.2, baseShards: 160 },
-    supreme: { order: 3, baseCopies: 1, copyGrowth: 2.5, baseShards: 350 }
-  };
-
-  const SPECIAL_CARDS = [
-    // 5 Rare (Gold)
-    { id: "c_r0", rarity: "rare", icon: "GF", kind: "tierGroup", tiers: [0, 1, 2], multPerLv: 1.6,
-      name: "Garage Founder", nameTr: "Garaj Kurucusu",
-      quote: "Folding table + Wi-Fi = billion-dollar dream.", quoteTr: "Katlanır masa + Wi-Fi = milyar dolarlık rüya." },
-    { id: "c_r1", rarity: "rare", icon: "LJ", kind: "tierGroup", tiers: [3, 4, 5], multPerLv: 1.6,
-      name: "Leather Jacket Visionary", nameTr: "Deri Ceketli Vizyoner",
-      quote: "Fresh GPUs straight out of the kitchen oven!", quoteTr: "Fırından taze GPU çıkardı!" },
-    { id: "c_r2", rarity: "rare", icon: "OB", kind: "tierGroup", tiers: [6, 7, 8, 9], multPerLv: 1.6,
-      name: "Orbital Billionaire", nameTr: "Yörünge Milyarderi",
-      quote: "Missed Mars, boosted late-game output anyway.", quoteTr: "Mars'ı ıskaladı ama geç oyun kârını katladı." },
-    { id: "c_r3", rarity: "rare", icon: "CR", kind: "critBonus", addPerLv: 1.5,
-      name: "Crit Overcharger", nameTr: "Kritik Çekirdek",
-      quote: "Power meter spins like a turbine on crits.", quoteTr: "Kritik vuruşta elektrik sayacı fırlar." },
-    { id: "c_r4", rarity: "rare", icon: "SH", kind: "shardBoost", pctPerLv: 0.20,
-      name: "Supply Capsule Hacker", nameTr: "Kapsül Avcısı",
-      quote: "Finds extra Compute Shards in every crate.", quoteTr: "Her sandığın dibinden ekstra Parça çıkarır." },
-
-    // 4 Epic (Violet)
-    { id: "c_e0", rarity: "epic", icon: "VC", kind: "speed", addPerLv: 0.18,
-      name: "3 AM Vibe-Coder", nameTr: "Gece 3 Vibe-Coder",
-      quote: "Nobody knows how it works, but it runs fast.", quoteTr: "Nasıl çalıştığını bilen yok ama ışık hızında." },
-    { id: "c_e1", rarity: "epic", icon: "SB", kind: "discount", pctPerLv: 0.07,
-      name: "Silicon Bargainer", nameTr: "Çip Pazarlıkçısı",
-      quote: "Negotiated 14nm++++++++++ bulk discounts.", quoteTr: "Toptan çip pazarlığıyla tesis maliyetini kırar." },
-    { id: "c_e2", rarity: "epic", icon: "LH", kind: "critChance", addPerLv: 0.04,
-      name: "Lucky Hallucination", nameTr: "Şanslı Halüsinasyon",
-      quote: "Hallucinated the math, multiplied the revenue.", quoteTr: "Yanlış hesapladı ama kârı katladı." },
-    { id: "c_e3", rarity: "epic", icon: "CW", kind: "allProfit", multPerLv: 1.45,
-      name: "ClosedWeights Architect", nameTr: "KapalıKaynak Mimarı",
-      quote: "Open-sourced the README, skyrocketed valuation.", quoteTr: "Sadece README açıp değerlemeyi katladı." },
-
-    // 3 Supreme / Mythic (Prismatic Crimson-Gold)
-    { id: "c_s0", rarity: "supreme", icon: "Ω", kind: "allProfit", multPerLv: 2.0,
-      name: "AGI Singularity", nameTr: "AGI Tekilliği",
-      quote: "Rewrote its own weights and optimized reality.", quoteTr: "Kendi ağırlıklarını yazıp evreni optimize etti." },
-    { id: "c_s1", rarity: "supreme", icon: "QT", kind: "speedMult", multPerLv: 1.4,
-      name: "Quantum Chronomancer", nameTr: "Kuantum Zaman Bükücü",
-      quote: "Finishes production cycles before they begin.", quoteTr: "Üretim döngüsü daha başlamadan biter." },
-    { id: "c_s2", rarity: "supreme", icon: "SZ", kind: "angelLord", angelPctPerLv: 3, discPerLv: 0.10,
-      name: "Series-Z Architect", nameTr: "Seri-Z Mimarı",
-      quote: "Raised Series-Z from the entire galaxy.", quoteTr: "Tek sunumla tüm galaksiden Seri-Z topladı." }
+  const RESEARCH_UPGRADES = [
+    { id: "r0", cost: 150,   tier: 0, mult: 3, name: "Alt+Tab Macro",       nameTr: "Alt+Tab Makrosu" },
+    { id: "r1", cost: 1200,  tier: 1, mult: 3, name: "RGB Cooling Fans",    nameTr: "RGB Soğutma Fanları" },
+    { id: "r2", cost: 6500,  tier: -1,mult: 2, name: "Dark Mode IDE",       nameTr: "Karanlık Tema IDE (2× Tümü)" },
+    { id: "r3", cost: 28000, tier: 2, mult: 3, name: "Mineral Oil Bath",    nameTr: "Mineral Yağ Banyosu" },
+    { id: "r4", cost: 180000,tier: -1,mult: 2, name: "Prompt Engineering",  nameTr: "Prompt Mühendisliği (2× Tümü)" },
+    { id: "r5", cost: 1.5e6, tier: 3, mult: 3, name: "Fiber Backbone",      nameTr: "Fiber Omurga" },
+    { id: "r6", cost: 1.2e7, tier: -1,mult: 3, name: "AGI Hype Press",      nameTr: "AGI Basın Bülteni (3× Tümü)" },
+    { id: "r7", cost: 1.1e8, tier: 4, mult: 3, name: "Self-Healing Bots",   nameTr: "Kendi Kendini Onaran Botlar" },
+    { id: "r8", cost: 9.5e8, tier: -1,mult: 3, name: "Neural Overclock",    nameTr: "Nöral Hız Aşırtma (3× Tümü)" }
   ];
 
-  const CARDS = [
-    ...TIERS.map((t, i) => ({ id: `c_t${i}`, rarity: "common", icon: t.icon, kind: "tier", tier: i })),
-    ...SPECIAL_CARDS
-  ];
-
-  /* ==================== Spendable Neural Core Allocation Upgrades ==================== */
-  const ANGEL_UPGRADES = [
-    { id: "au0", cost: 15,    type: "allProfit", mult: 3,   name: "Seed Compute Fund",      nameTr: "Tohum Hesaplama Fonu",     desc: "All Profits ×3",                   descTr: "Tüm Kazançlar ×3" },
-    { id: "au1", cost: 40,    type: "tierFree",  tier: 0, mult: 7, freeQty: 25, name: "Garage Accelerator", nameTr: "Garaj Hızlandırma", desc: "Garage Laptop ×7 & +25 Free", descTr: "Garaj Laptopu ×7 ve +25 Bedava" },
-    { id: "au2", cost: 90,    type: "angelPct",  addPct: 2, name: "Core Efficiency I",      nameTr: "Çekirdek Verimi I (+%2)",  desc: "+2% bonus per Core (2% → 4%)",     descTr: "Çekirdek başı +%2 ekstra güç" },
-    { id: "au3", cost: 250,   type: "tierPair",  tiers: [1, 2], mult: 5, name: "GPU Supercluster", nameTr: "GPU Süper Küme",      desc: "GPU Rig & Immersion Tank ×5",      descTr: "GPU Rigi ve Soğutma Tankı ×5" },
-    { id: "au4", cost: 750,   type: "speed",     mult: 2,   name: "Neural Overdrive",       nameTr: "Nöral Hız Aşırtma",        desc: "ALL Facility Speeds ×2",           descTr: "TÜM Tesis Hızları ×2" },
-    { id: "au5", cost: 2000,  type: "angelPct",  addPct: 4, name: "Core Efficiency II",     nameTr: "Çekirdek Verimi II (+%4)", desc: "+4% bonus per Core",               descTr: "Çekirdek başı +%4 ekstra güç" },
-    { id: "au6", cost: 7500,  type: "allProfit", mult: 5,   name: "Series-Z Hyper Valuation",nameTr: "Seri-Z Hiper Değerleme",  desc: "All Profits ×5",                   descTr: "Tüm Kazançlar ×5" },
-    { id: "au7", cost: 30000, type: "cosmic",    mult: 9, addPct: 6, name: "Cosmic Tensor Council", nameTr: "Kozmik Tensör Konsülü", desc: "All Profits ×9 & +6% per Core", descTr: "Tüm Kazançlar ×9 & Çekirdek başı +%6" }
-  ];
-
-  const PRESTIGE_DIVISOR = 2000000000; // $2B lifetime = 1st Neural Core (Monte Carlo tuned: ~46m Run 1 F2P, ~33m Ad)
-  const BASE_REV_SCALE = 0.55;         // Tuned base output multiplier so walls feel meaningful
-  const COMMON_CARD_MULT = 1.6;        // Balanced per-level multiplier for permanent Common cards
-  const TIME_WARP_COOLDOWN_MS = 15 * 60 * 1000;
-  const FREE_CAPSULE_COOLDOWN_MS = 2 * 3600 * 1000; // Free Supply Capsule every 2 hours
-  const AD_CAPSULE_COOLDOWN_MS = 60 * 60 * 1000;    // Ad Supply Capsule once per hour
-
-  /* ==================== Formatters ==================== */
-  const SUFFIXES = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc", "Ud", "Dd", "Td"];
+  const SUFFIXES = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"];
   function fmtMoney(n) {
-    if (!isFinite(n) || n < 0) return "$0";
-    if (n < 1000) return "$" + (n < 10 ? n.toFixed(2).replace(/\.00$/, "") : Math.floor(n).toLocaleString("en-US"));
-    let tier = Math.floor(Math.log10(Math.abs(n)) / 3);
-    if (tier >= SUFFIXES.length) tier = SUFFIXES.length - 1;
-    const scaled = n / Math.pow(10, tier * 3);
-    return "$" + (scaled >= 100 ? scaled.toFixed(1) : scaled.toFixed(2)) + SUFFIXES[tier];
+    if (!Number.isFinite(n) || n < 0) return "$0";
+    if (n < 1000) return "$" + (n < 10 && n % 1 !== 0 ? n.toFixed(1) : Math.floor(n));
+    const exp = Math.floor(Math.log10(n) / 3);
+    if (exp < SUFFIXES.length) {
+      const val = n / Math.pow(10, exp * 3);
+      return "$" + (val >= 100 ? val.toFixed(0) : val >= 10 ? val.toFixed(1) : val.toFixed(2)) + SUFFIXES[exp];
+    }
+    return "$" + n.toExponential(2).replace("+", "");
   }
-
   function fmtInt(n) {
+    if (!Number.isFinite(n) || n < 0) return "0";
     if (n < 1000) return String(Math.floor(n));
-    let tier = Math.floor(Math.log10(n) / 3);
-    if (tier >= SUFFIXES.length) tier = SUFFIXES.length - 1;
-    return (n / Math.pow(10, tier * 3)).toFixed(2) + SUFFIXES[tier];
+    return fmtMoney(n).slice(1);
   }
-
-  function fmtDuration(sec) {
-    sec = Math.max(0, Math.ceil(sec));
+  function fmtTime(sec) {
+    sec = Math.max(0, Math.floor(sec));
     const h = Math.floor(sec / 3600);
     const m = Math.floor((sec % 3600) / 60);
     const s = sec % 60;
-    if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m`;
-    if (m > 0) return `${m}m ${String(s).padStart(2, "0")}s`;
+    if (h > 0) return `${h}h ${m}m`;
+    if (m > 0) return `${m}m ${s}s`;
     return `${s}s`;
   }
 
-  /* ==================== Authentic AdComm + AdCap Rank Mission Queues ====================
-   * Hand-crafted Ranks 1-4 (mirroring AdComm's curated onboarding pacing) +
-   * procedural infinite Ranks 5+ with 5-7 cycling missions per Rank!
-   * Slots: Ranks 1-2 show 2 simultaneous missions; Rank 3+ unlocks all 3 slots!
-   */
-  function getRankMissionQueue(rank) {
-    if (rank === 1) {
-      return [
-        { id: "r1_0", kind: "cycles",  target: 5,    rewardCash: 8,    rewardShards: 12 },
-        { id: "r1_1", kind: "tier",    tier: 0, target: 5,  rewardCash: 16,   rewardShards: 15 },
-        { id: "r1_2", kind: "collect", target: 60,   rewardCash: 25,   rewardShards: 18 }
-      ];
-    }
-    if (rank === 2) {
-      return [
-        { id: "r2_0", kind: "tier",    tier: 1, target: 1,  rewardCash: 45,   rewardShards: 20 },
-        { id: "r2_1", kind: "tier",    tier: 0, target: 25, rewardCash: 120,  rewardShards: 25 },
-        { id: "r2_2", kind: "collect", target: 1000, rewardCash: 180,  rewardShards: 25 },
-        { id: "r2_3", kind: "mgrs",    target: 1,    rewardCash: 250,  rewardShards: 30 }
-      ];
-    }
-    if (rank === 3) {
-      return [
-        { id: "r3_0", kind: "tier",    tier: 2, target: 1,    rewardCash: 350,  rewardShards: 28 },
-        { id: "r3_1", kind: "mgrUpg",  target: 1,             rewardCash: 500,  rewardShards: 30 },
-        { id: "r3_2", kind: "upgs",    target: 1,             rewardCash: 1200, rewardShards: 35 },
-        { id: "r3_3", kind: "tier",    tier: 1, target: 10,   rewardCash: 1500, rewardShards: 32 },
-        { id: "r3_4", kind: "collect", target: 25000,         rewardCash: 2200, rewardShards: 40 }
-      ];
-    }
-    if (rank === 4) {
-      return [
-        { id: "r4_0", kind: "tier",    tier: 3, target: 1,      rewardCash: 3500,  rewardShards: 38 },
-        { id: "r4_1", kind: "mgrs",    target: 2,               rewardCash: 5000,  rewardShards: 40 },
-        { id: "r4_2", kind: "drones",  target: 1,               rewardCash: 6000,  rewardShards: 45 },
-        { id: "r4_3", kind: "tier",    tier: 1, target: 25,     rewardCash: 9000,  rewardShards: 42 },
-        { id: "r4_4", kind: "upgs",    target: 2,               rewardCash: 12000, rewardShards: 45 },
-        { id: "r4_5", kind: "collect", target: 250000,          rewardCash: 18000, rewardShards: 50 }
-      ];
-    }
-
-    // Ranks 5+ infinite structured queue (6 missions per rank)
-    const tLead = Math.min(TIERS.length - 1, Math.floor((rank + 1) / 2));
-    const tPrev = Math.max(0, tLead - 1);
-    const tOld = Math.max(0, tLead - 2);
-    const baseCollect = Math.round(250000 * Math.pow(6.2, rank - 4));
-    const baseCash = Math.round(18000 * Math.pow(5.5, rank - 4));
-    const baseShards = 35 + rank * 8;
-    const oldTarget = rank < 8 ? 25 : (rank < 12 ? 50 : 100);
-    return [
-      { id: `r${rank}_0`, kind: "tier",        tier: tLead, target: Math.max(1, (rank % 2 === 0 ? 10 : 1)), rewardCash: baseCash, rewardShards: baseShards },
-      { id: `r${rank}_1`, kind: "collect",     target: baseCollect,                                          rewardCash: Math.round(baseCash * 0.8), rewardShards: baseShards + 5 },
-      { id: `r${rank}_2`, kind: "tier",        tier: tPrev, target: 25,                                      rewardCash: baseCash, rewardShards: baseShards + 6 },
-      { id: `r${rank}_3`, kind: "spendShards", target: 40 * Math.max(1, Math.floor(rank / 2)),               rewardCash: baseCash, rewardShards: baseShards + 12 },
-      { id: `r${rank}_4`, kind: (rank % 2 === 0 ? "upgs" : "mgrs"),
-                          target: (rank % 2 === 0 ? Math.min(UPGRADES.length, rank - 1) : Math.min(TIERS.length, Math.floor(rank / 2) + 1)),
-                          rewardCash: Math.round(baseCash * 1.2), rewardShards: baseShards + 10 },
-      { id: `r${rank}_5`, kind: "tier",        tier: tOld,  target: oldTarget,                               rewardCash: baseCash, rewardShards: baseShards + 8 }
-    ];
-  }
-
-  /* ==================== Default State ==================== */
   function createDefaultState() {
     return {
-      cash: 0,
-      runEarned: 0,
-      lifetimeEarned: 0,
-      shards: 0,
-      shardsSpentTotal: 0,
-      rank: 1,
-      rankMissionsDone: {},
-      rankStartCash: 0,
-      rankStartCycles: 0,
-      rankStartDrones: 0,
-      rankStartMgrUpg: 0,
-      rankStartShardsSpent: 0,
+      cash: 4,
+      runEarned: 4,
+      lifetimeEarned: 4,
+      levels: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      managers: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      progress: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      cultists: 0,
+      cultistsRecruited: 0,
+      sacrificedTotal: 0,
+      params: 0,
+      angelUpgrades: {},
+      upgrades: {},
+      prestigeCount: 0,
+      tapsTotal: 0,
       cyclesTotal: 0,
       dronesCaught: 0,
-      mgrUpgradesTotal: 0,
-      levels: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      progress: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      running: [false, false, false, false, false, false, false, false, false, false],
-      managers: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      pendingShards: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      cards: {},
-      upgrades: {},
-      angelUpgrades: {},
-      allMilestoneClaimed: 0,
-      params: 0,
-      angelsSpent: 0,
-      prestigeCount: 0,
-      adBoostEnd: 0,
-      overclockEnd: 0,
-      timeWarpCdEnd: 0,
-      freeCapsuleEnd: 0,
-      adCapsuleEnd: 0,
+      missionIdx: 0,
+      ftueStep: "tap_vibe",
+      ftueDone: false,
+      ad2xEnd: 0,
+      adWarpEnd: 0,
       buyMode: 1,
       quality: "high",
       muted: false,
       lang: global.I18N.detectDefault(),
-      seenTips: {},
-      guideSuppressed: false,
-      ftueStep: "tap_laptop",
-      ftueDone: false,
       lastSaved: Date.now()
     };
   }
 
-  /* ==================== Main Controller ==================== */
+  const OBJECTIVES = [
+    { kind: "taps", target: 3, reward: 20, labelTr: "3 kez Vibe Code yap", labelEn: "Vibe Code 3 times" },
+    { kind: "tier", tier: 0, target: 5, reward: 55, labelTr: "Garaj Laptopu Lv.5 yap", labelEn: "Garage Laptop Lv.5" },
+    { kind: "cultists", target: 1, reward: 120, labelTr: "İlk Prompt Müritini çağır", labelEn: "Recruit 1st Cultist" },
+    { kind: "mgr", tier: 0, target: 1, reward: 240, labelTr: "Laptop'a Mürit Menajer ata", labelEn: "Assign Garage Manager" },
+    { kind: "sacrifice", target: 1, reward: 500, labelTr: "Sunakta 1 Mürit feda et", labelEn: "Sacrifice 1 Cultist" },
+    { kind: "tier", tier: 1, target: 5, reward: 1800, labelTr: "GPU Maden Rig'i Lv.5 yap", labelEn: "GPU Mining Rig Lv.5" },
+    { kind: "tier", tier: 2, target: 5, reward: 15000, labelTr: "Sıvı Soğutma Lv.5 yap", labelEn: "Liquid Rack Lv.5" },
+    { kind: "sacrifice", target: 5, reward: 65000, labelTr: "Toplam 5 Mürit feda et", labelEn: "Sacrifice 5 Cultists" },
+    { kind: "tier", tier: 3, target: 10, reward: 350000, labelTr: "Uç Veri Merkezi Lv.10", labelEn: "Edge Data Center Lv.10" },
+    { kind: "tier", tier: 4, target: 10, reward: 3.5e6, labelTr: "Bot Fabrikası Lv.10", labelEn: "Bot Foundry Lv.10" }
+  ];
+
   const Game = {
     state: createDefaultState(),
-    activeTab: "empire",
-    cardFilter: "all",
-    activeTipId: null,
-    engine: null,
-    droneActive: false,
-    droneTimer: 40, // Naturally flies in ~40 seconds into gameplay
-    droneLife: 0,
-    pendingDroneDrop: null,
-    _capsuleSession: null,
-    jokeIndex: 0,
-    jokeTimer: 0,
-    toastTimer: null,
+    activeDrawer: null,
     lastFrame: performance.now(),
-    saveAccum: 0,
     uiAccum: 0,
-    _missionRenderKey: "",
-    _activeHolds: new Map(),
-    _lastHudShards: -1,
-    _shardFlashTimer: null,
+    saveAccum: 0,
+    bubbleAccum: 0,
+    jokeTimer: 0,
+    jokeIdx: 0,
+    droneActive: false,
+    droneTimer: 35,
+    droneLife: 30,
+    overclockEnd: 0,
+    _holdTimer: null,
+    _lastTapBubbleTs: 0,
+    _lastFtueKey: null,
 
     init() {
       this.loadState();
-      this.syncCommonCardsFromManagers();
       global.I18N.setLang(this.state.lang);
       global.AudioFX.setMuted(this.state.muted);
-
-      global.PortalSDK.onAudioSuspend = () => global.AudioFX.suspendForAd(true);
-      global.PortalSDK.onAudioResume = () => global.AudioFX.suspendForAd(false);
-      global.PortalSDK.onSimulateAd = (label) => this.runSimulatedAd(label);
-      global.PortalSDK.init().then(() => global.PortalSDK.gameplayStart());
 
       const canvas = document.getElementById("gl-canvas");
       this.engine = new global.Engine3D(canvas);
       this.engine.setQuality(this.state.quality || "high");
+
       this.bindCanvasInteractions(canvas);
       this.bindUI();
       this.applyTranslations();
-      this.renderTabs();
       this.showNextJoke(true);
       this.checkOfflineEarnings();
-      this.evaluateContextualTips();
+      this.evaluateFtue();
       this.updateHUD();
 
       const loop = (ts) => {
@@ -317,2173 +158,988 @@
       requestAnimationFrame(loop);
     },
 
-    /* ==================== Card & Angel Helpers ==================== */
-    syncCommonCardsFromManagers() {
-      if (!this.state.cards) this.state.cards = {};
-      for (let i = 0; i < TIERS.length; i++) {
-        const cid = `c_t${i}`;
-        const cur = this.state.cards[cid] || { lv: 0, copies: 0 };
-        const mgrLv = this.state.managers[i] || 0;
-        if (mgrLv > cur.lv) cur.lv = mgrLv;
-        if (cur.lv > mgrLv) this.state.managers[i] = cur.lv;
-        this.state.cards[cid] = cur;
+    /* ==================== Economy & Multipliers ==================== */
+    getMilestoneSpeedMult(level) {
+      let m = 1;
+      for (const ms of SPEED_MILESTONES) if (level >= ms) m *= 2;
+      return m;
+    },
+    getMilestoneProfitMult(level) {
+      let m = 1;
+      for (const ms of PROFIT_MILESTONES) if (level >= ms) m *= 3;
+      return m;
+    },
+    getGlobalProfitMult() {
+      let m = 1 + (this.state.sacrificedTotal || 0) * 0.25;
+      m *= (1 + (this.state.params || 0) * 0.05);
+      if (Date.now() < this.state.ad2xEnd) m *= 2;
+      if (Date.now() < this.overclockEnd) m *= 5;
+      for (const u of RESEARCH_UPGRADES) {
+        if (u.tier === -1 && this.state.upgrades[u.id]) m *= u.mult;
       }
-    },
-
-    getCardState(cardId) {
-      if (!this.state.cards) this.state.cards = {};
-      if (!this.state.cards[cardId]) this.state.cards[cardId] = { lv: 0, copies: 0 };
-      return this.state.cards[cardId];
-    },
-
-    getCardUpgradeCost(card) {
-      const st = this.getCardState(card.id);
-      const meta = RARITY_META[card.rarity] || RARITY_META.common;
-      const lv = Math.max(1, st.lv);
-      const reqCopies = Math.max(1, Math.round(meta.baseCopies * Math.pow(meta.copyGrowth, lv - 1)));
-      const reqShards = Math.round(meta.baseShards * lv);
-      return { reqCopies, reqShards };
-    },
-
-    canUpgradeCard(card) {
-      const st = this.getCardState(card.id);
-      if (st.lv <= 0) return false; // All cards unlock exclusively from Supply Capsules!
-      const { reqCopies, reqShards } = this.getCardUpgradeCost(card);
-      return st.copies >= reqCopies && this.state.shards >= reqShards;
-    },
-
-    getAngelEffectivenessPct() {
-      let pct = 2;
-      ANGEL_UPGRADES.forEach((au) => {
-        if (this.state.angelUpgrades[au.id] && au.addPct) pct += au.addPct;
-      });
-      const lordLv = this.getCardState("c_s2").lv;
-      if (lordLv > 0) pct += lordLv * 3;
-      return pct;
-    },
-
-    getCostDiscountMult() {
-      let disc = 0;
-      const sbLv = this.getCardState("c_e1").lv;
-      if (sbLv > 0) disc += sbLv * 0.07;
-      const alLv = this.getCardState("c_s2").lv;
-      if (alLv > 0) disc += alLv * 0.10;
-      return Math.max(0.45, 1 - Math.min(0.55, disc));
-    },
-
-    getShardBoostMult() {
-      const shLv = this.getCardState("c_r4").lv;
-      return 1 + shLv * 0.20;
-    },
-
-    /* ==================== Economy Math ==================== */
-    getSpeedHalvings(level) {
-      let halves = 0;
-      for (const m of SPEED_MILESTONES) if (level >= m) halves += 1;
-      const minLv = Math.min(...this.state.levels);
-      for (const m of SPEED_MILESTONES) if (minLv >= m) halves += 1;
-      return halves;
-    },
-
-    getProfitMilestoneMult(level) {
-      let mult = 1;
-      for (const m of PROFIT_MILESTONES) if (level >= m) mult *= 3;
-      return mult;
-    },
-
-    getNextMilestone(level) {
-      let prev = 0;
-      for (const m of SPEED_MILESTONES) {
-        if (level < m) return { prev, target: m, bonus: global.I18N.t("speedBonus") };
-        prev = m;
+      for (const ap of ALTAR_PERKS) {
+        if (ap.type === "all" && this.state.angelUpgrades[ap.id]) m *= ap.mult;
       }
-      for (const m of PROFIT_MILESTONES) {
-        if (level < m) return { prev, target: m, bonus: global.I18N.t("profitBonus") };
-        prev = m;
+      return m;
+    },
+    getGlobalSpeedMult() {
+      let m = 1 + (this.state.cultists || 0) * 0.1;
+      for (const ap of ALTAR_PERKS) {
+        if (ap.type === "speed" && this.state.angelUpgrades[ap.id]) m *= ap.mult;
       }
-      return null;
+      return m;
     },
-
-    getCritStats() {
-      let chance = 0.05 + Math.min(0.10, (this.state.rank - 1) * 0.004);
-      let bonus = 3;
-      UPGRADES.forEach((u) => {
-        if (this.state.upgrades[u.id] && u.type === "crit") chance += u.add;
-      });
-      const lhLv = this.getCardState("c_e2").lv;
-      if (lhLv > 0) chance += lhLv * 0.04;
-      const crLv = this.getCardState("c_r3").lv;
-      if (crLv > 0) bonus += crLv * 1.5;
-      return { chance: Math.min(0.55, chance), bonus };
-    },
-
-    getGlobalMultipliers() {
-      const angelPct = this.getAngelEffectivenessPct();
-      let profit = (1 + this.state.params * (angelPct / 100)) * (1 + (this.state.rank - 1) * 0.03);
-      let speed = 1;
-      UPGRADES.forEach((u) => {
-        if (!this.state.upgrades[u.id]) return;
-        if (u.type === "all") profit *= u.mult;
-        if (u.type === "speed") speed *= u.mult;
-      });
-      // Core Allocation Upgrades
-      ANGEL_UPGRADES.forEach((au) => {
-        if (!this.state.angelUpgrades[au.id]) return;
-        if (au.type === "allProfit" || au.type === "cosmic") profit *= au.mult;
-        if (au.type === "speed") speed *= au.mult;
-      });
-      // Collectible Epic & Supreme Cards (Monte Carlo balanced)
-      const cwLv = this.getCardState("c_e3").lv;
-      if (cwLv > 0) profit *= Math.pow(1.45, cwLv);
-      const agiLv = this.getCardState("c_s0").lv;
-      if (agiLv > 0) profit *= Math.pow(2.0, agiLv);
-      const vcLv = this.getCardState("c_e0").lv;
-      if (vcLv > 0) speed *= (1 + vcLv * 0.18);
-      const qtLv = this.getCardState("c_s1").lv;
-      if (qtLv > 0) speed *= Math.pow(1.4, qtLv);
-
-      const now = Date.now();
-      if (this.state.adBoostEnd > now) profit *= 2;
-      if (this.state.overclockEnd > now) {
-        profit *= 2;
-        speed *= 2.5;
-      }
-      return { profit, speed };
-    },
-
-    getTierStats(i) {
-      const t = TIERS[i];
+    getTierCycle(i) {
       const lv = this.state.levels[i];
-      const halves = this.getSpeedHalvings(lv);
-      const profM = this.getProfitMilestoneMult(lv);
-      const globalM = this.getGlobalMultipliers();
-
-      let tierUpgMult = 1;
-      UPGRADES.forEach((u) => {
-        if (this.state.upgrades[u.id] && u.type === "tier" && u.tier === i) tierUpgMult *= u.mult;
-      });
-      // Rare Tier-Group Cards
-      SPECIAL_CARDS.forEach((c) => {
-        if (c.kind === "tierGroup" && c.tiers.includes(i)) {
-          const clv = this.getCardState(c.id).lv;
-          if (clv > 0) tierUpgMult *= Math.pow(c.multPerLv, clv);
-        }
-      });
-      // Angel Tier-Specific Upgrades
-      ANGEL_UPGRADES.forEach((au) => {
-        if (!this.state.angelUpgrades[au.id]) return;
-        if (au.type === "tierFree" && au.tier === i) tierUpgMult *= au.mult;
-        if (au.type === "tierPair" && au.tiers.includes(i)) tierUpgMult *= au.mult;
-      });
-
-      const mgrRank = this.state.managers[i] || 0;
-      const mgrMult = mgrRank > 1 ? Math.pow(COMMON_CARD_MULT, mgrRank - 1) : 1;
-
-      const cycle = Math.max(0.08, t.cycle / (Math.pow(2, halves) * globalM.speed));
-      const perCycle = t.baseRev * BASE_REV_SCALE * Math.max(1, lv) * profM * tierUpgMult * mgrMult * globalM.profit;
-      const crit = this.getCritStats();
-      const expectedCritMult = 1 + crit.chance * (crit.bonus - 1);
-      const perSec = lv > 0 ? (perCycle * expectedCritMult) / cycle : 0;
-      return { cycle, perCycle, perSec, auto: mgrRank > 0 };
+      if (lv <= 0) return TIERS[i].cycle;
+      return Math.max(0.12, TIERS[i].cycle / (this.getMilestoneSpeedMult(lv) * this.getGlobalSpeedMult()));
     },
-
-    getTotalPerSec() {
+    getTierPayout(i) {
+      const lv = this.state.levels[i];
+      if (lv <= 0) return 0;
+      let m = this.getMilestoneProfitMult(lv) * this.getGlobalProfitMult();
+      for (const u of RESEARCH_UPGRADES) {
+        if (u.tier === i && this.state.upgrades[u.id]) m *= u.mult;
+      }
+      if (i === 0 && this.state.angelUpgrades.ap0) m *= 3;
+      return TIERS[i].baseRev * lv * m;
+    },
+    getTapPower() {
+      let p = Math.max(1.2, this.getTierPayout(0) * 1.15);
+      if (this.state.angelUpgrades.ap0) p *= 1.5;
+      return p;
+    },
+    getAutoRate() {
       let total = 0;
       for (let i = 0; i < TIERS.length; i++) {
-        if (this.state.levels[i] > 0 && this.state.managers[i] > 0) total += this.getTierStats(i).perSec;
+        if (this.state.levels[i] > 0 && this.state.managers[i] > 0) {
+          total += this.getTierPayout(i) / this.getTierCycle(i);
+        }
       }
       return total;
     },
-
-    getEstimatedRunRate() {
-      let total = 0;
-      for (let i = 0; i < TIERS.length; i++) {
-        if (this.state.levels[i] > 0) total += this.getTierStats(i).perSec;
-      }
-      return Math.max(1.5, total);
+    getRecruitCost() {
+      let cost = Math.round(18 * Math.pow(1.48, this.state.cultistsRecruited || 0));
+      if (this.state.angelUpgrades.ap2) cost = Math.max(5, Math.round(cost * 0.5));
+      return cost;
     },
-
-    getBulkCost(tierIdx, qty) {
-      const t = TIERS[tierIdx];
-      const lv = this.state.levels[tierIdx];
-      const r = t.costMult;
-      const first = t.baseCost * Math.pow(r, lv) * this.getCostDiscountMult();
-      if (qty === 1) return first;
-      return first * (Math.pow(r, qty) - 1) / (r - 1);
+    getPendingGrandCores() {
+      return Math.max(0, Math.floor(Math.sqrt(this.state.lifetimeEarned / PRESTIGE_DIVISOR)) - (this.state.prestigeCount > 0 ? 0 : 0));
     },
-
-    getBuyPlan(tierIdx) {
-      const mode = this.state.buyMode;
-      if (mode > 0) return { qty: mode, cost: this.getBulkCost(tierIdx, mode) };
-      const t = TIERS[tierIdx];
-      const lv = this.state.levels[tierIdx];
-      const r = t.costMult;
-      const first = t.baseCost * Math.pow(r, lv) * this.getCostDiscountMult();
-      if (this.state.cash < first) return { qty: 1, cost: first };
-      const maxQ = Math.floor(Math.log(1 + (this.state.cash * (r - 1)) / first) / Math.log(r));
-      const qty = Math.max(1, Math.min(250, maxQ));
-      return { qty, cost: this.getBulkCost(tierIdx, qty) };
+    getNextMilestone(lv) {
+      for (const m of SPEED_MILESTONES) if (lv < m) return { target: m, label: "2× Speed" };
+      for (const m of PROFIT_MILESTONES) if (lv < m) return { target: m, label: "3× Profit" };
+      return null;
     },
-
-    getPendingParams() {
-      const totalPossible = Math.floor(Math.sqrt(this.state.lifetimeEarned / PRESTIGE_DIVISOR));
-      const alreadyClaimed = this.state.params + (this.state.angelsSpent || 0);
-      return Math.max(0, totalPossible - alreadyClaimed);
-    },
-
-    getNextAngelProgress() {
-      const totalPossible = Math.floor(Math.sqrt(this.state.lifetimeEarned / PRESTIGE_DIVISOR));
-      const curFloor = totalPossible * totalPossible * PRESTIGE_DIVISOR;
-      const nextCeil = (totalPossible + 1) * (totalPossible + 1) * PRESTIGE_DIVISOR;
-      const pct = Math.max(0, Math.min(100, ((this.state.lifetimeEarned - curFloor) / Math.max(1, nextCeil - curFloor)) * 100));
-      return { pct, nextNeed: Math.max(0, nextCeil - this.state.lifetimeEarned) };
-    },
-
-    /* ==================== Player Actions ==================== */
-    addCash(amount) {
-      if (amount <= 0 || !isFinite(amount)) return;
-      this.state.cash += amount;
-      this.state.runEarned += amount;
-      this.state.lifetimeEarned += amount;
-    },
-
-    runIdleManualTiers(clientX, clientY) {
-      let started = 0;
-      for (let i = 0; i < TIERS.length; i++) {
-        if (this.state.levels[i] > 0 && this.state.managers[i] === 0 && !this.state.running[i]) {
-          this.state.running[i] = true;
-          started += 1;
+    getBulkCost(i, qty) {
+      const t = TIERS[i];
+      const lv = this.state.levels[i];
+      if (qty === -1) {
+        let count = 0, cost = 0, cur = t.baseCost * Math.pow(t.growth, lv);
+        while (count < 200 && cost + cur <= this.state.cash) {
+          cost += cur;
+          cur *= t.growth;
+          count++;
         }
+        return { qty: Math.max(1, count), cost: count > 0 ? cost : cur };
       }
+      let cost = 0, cur = t.baseCost * Math.pow(t.growth, lv);
+      for (let k = 0; k < qty; k++) { cost += cur; cur *= t.growth; }
+      return { qty, cost };
+    },
+
+    /* ==================== Actions ==================== */
+    addCash(amt) {
+      this.state.cash += amt;
+      this.state.runEarned += amt;
+      this.state.lifetimeEarned += amt;
+    },
+
+    vibeTap(clientX, clientY) {
+      let amt = this.getTapPower();
+      const crit = Math.random() < 0.08;
+      if (crit) amt *= (this.state.angelUpgrades.ap4 ? 6 : 3);
+      this.addCash(amt);
+      this.state.tapsTotal += 1;
+      this.state.cyclesTotal += 1;
+
       global.AudioFX.playTap();
-      this.engine.triggerVFX(-1, false);
-      if (started > 0 && clientX !== undefined) {
-        this.spawnPop(clientX, clientY, `▶ ${started}×`, false);
-      }
-    },
+      this.engine.triggerPlayerWork();
 
-    triggerGenerator(i, clientX, clientY, fromHold) {
-      if (this.state.levels[i] <= 0) return;
-      let claimed = false;
-      if (!fromHold && (this.state.pendingShards[i] || 0) > 0) {
-        claimed = this.claimPendingShards(i, clientX, clientY);
-      }
-      if (this.state.managers[i] > 0) {
-        if (!claimed && !fromHold) {
-          global.AudioFX.playTap();
-          this.engine.triggerVFX(i, false);
-        }
-        return;
-      }
-      if (!this.state.running[i]) {
-        this.state.running[i] = true;
-        if (!claimed) {
-          global.AudioFX.playTap();
-          this.engine.triggerVFX(i, false);
-        }
-      }
-    },
-
-    claimPendingShards(i, clientX, clientY) {
-      const amt = this.state.pendingShards[i] || 0;
-      if (amt <= 0) return false;
-      this.state.pendingShards[i] = 0;
-      this.state.shards += amt;
-
-      global.AudioFX.playMission();
-      this.engine.triggerVFX(i, true);
-
-      let popX = clientX;
-      let popY = clientY;
-      if (popX === undefined || popY === undefined) {
-        const btn = document.querySelector(`[data-trigger-gen="${i}"]`);
-        if (btn) {
-          const r = btn.getBoundingClientRect();
-          popX = r.left + r.width * 0.5;
-          popY = r.top + r.height * 0.3;
-        }
-      }
-      if (popX !== undefined && popY !== undefined) {
-        this.spawnScreenShardPop(popX, popY, `+${fmtInt(amt)}◆`);
-      }
-      this.flashHudShards(amt);
-      this.showToast(global.I18N.t("toastShardClaim", { shards: fmtInt(amt), total: fmtInt(this.state.shards) }));
-
-      this.renderActiveTab();
-      this.updateHUD();
-      this.saveState();
-      return true;
-    },
-
-    spawnScreenShardPop(x, y, text) {
-      const el = document.createElement("div");
-      el.className = "screen-shard-pop";
-      el.textContent = text;
-      el.style.left = Math.max(48, Math.min(window.innerWidth - 48, x)) + "px";
-      el.style.top = Math.max(36, Math.min(window.innerHeight - 36, y)) + "px";
-      document.body.appendChild(el);
-      setTimeout(() => el.remove(), 980);
-    },
-
-    flashHudShards(addedAmt) {
-      const pill = document.getElementById("hud-shards");
-      if (!pill) return;
-      this._lastHudShards = this.state.shards;
-      pill.textContent = `◆ ${fmtInt(this.state.shards)}`;
-      pill.classList.remove("shard-flash");
-      void pill.offsetWidth;
-      pill.classList.add("shard-flash");
-      clearTimeout(this._shardFlashTimer);
-      this._shardFlashTimer = setTimeout(() => pill.classList.remove("shard-flash"), 480);
-      if (addedAmt && addedAmt > 0) {
-        const r = pill.getBoundingClientRect();
-        this.spawnScreenShardPop(r.left + r.width * 0.5, r.top - 4, `+${fmtInt(addedAmt)}◆`);
-      }
-    },
-
-    syncHoldClasses() {
-      const heldTrig = new Set();
-      const heldBuy = new Set();
-      this._activeHolds.forEach((h) => {
-        if (h.kind === "trigger") heldTrig.add(h.tier);
-        else if (h.kind === "buy") heldBuy.add(h.tier);
-      });
-      document.querySelectorAll("[data-trigger-gen]").forEach((b) => {
-        b.classList.toggle("holding", heldTrig.has(Number(b.dataset.triggerGen)));
-      });
-      document.querySelectorAll("[data-buy-gen]").forEach((b) => {
-        b.classList.toggle("holding", heldBuy.has(Number(b.dataset.buyGen)));
-      });
-    },
-
-    buyGenerator(i) {
-      const plan = this.getBuyPlan(i);
-      if (this.state.cash < plan.cost) return;
-      const prevLv = this.state.levels[i];
-      this.state.cash -= plan.cost;
-      this.state.levels[i] += plan.qty;
-      const newLv = this.state.levels[i];
-
-      const unlockedNew = prevLv === 0 && newLv > 0;
-      let hitMilestone = false;
-      let shardBonus = 0;
-      for (const m of [...SPEED_MILESTONES, ...PROFIT_MILESTONES]) {
-        if (prevLv < m && newLv >= m) {
-          hitMilestone = true;
-          shardBonus += Math.round((15 + i * 4) * this.getShardBoostMult());
-        }
-      }
-      if (shardBonus > 0) {
-        this.state.pendingShards[i] = (this.state.pendingShards[i] || 0) + shardBonus;
-      }
-
-      const minLv = Math.min(...this.state.levels);
-      for (const m of SPEED_MILESTONES) {
-        if (minLv >= m && this.state.allMilestoneClaimed < m) {
-          this.state.allMilestoneClaimed = m;
-          this.showToast(global.I18N.t("toastAllMilestone", { lv: m, m: 2 }));
-        }
-      }
-
-      if (unlockedNew || hitMilestone) {
-        global.AudioFX.playMilestone();
-        global.PortalSDK.happytime();
-        this.engine.triggerVFX(i, true);
-        const tName = global.I18N.tierName(i);
-        this.spawnStageCenterPop(unlockedNew ? `${tName}!` : `${tName} Lv.${newLv}!`, true);
-        this.showToast(global.I18N.t(unlockedNew ? "toastBuild" : "toastMilestone", { tier: tName, shards: shardBonus }));
-      } else {
-        global.AudioFX.playBuy();
-        this.engine.triggerVFX(i, false);
-      }
-
-      if (i === 0 && this.activeTipId === "buy") this.dismissTip("buy");
-      if (i === 1 && this.activeTipId === "tier2") this.dismissTip("tier2");
-
-      this.renderActiveTab();
-      this.updateHUD();
-      this.evaluateContextualTips();
-      this.saveState();
-    },
-
-    getCardDisplay(card) {
-      const T = global.I18N;
-      const isTr = T.current === "tr";
-      if (card.kind === "tier") {
-        const mgr = T.mgrInfo(card.tier);
-        const tName = T.tierName(card.tier);
-        const lv = Math.max(1, this.getCardState(card.id).lv);
-        const mult = Math.pow(COMMON_CARD_MULT, lv - 1);
-        const multTxt = mult < 10 ? mult.toFixed(1).replace(/\.0$/, "") : fmtInt(mult);
-        return {
-          name: mgr.name,
-          quote: mgr.quote,
-          effect: `${tName} · AUTO · ×${multTxt}`
-        };
-      }
-      const lv = Math.max(1, this.getCardState(card.id).lv);
-      let effect = "";
-      if (card.kind === "tierGroup") {
-        const firstT = T.tierName(card.tiers[0]).split(" ")[0];
-        const lastT = T.tierName(card.tiers[card.tiers.length - 1]).split(" ")[0];
-        const grpM = Math.pow(card.multPerLv, lv);
-        effect = `${firstT}–${lastT} ×${grpM < 10 ? grpM.toFixed(1).replace(/\.0$/, "") : fmtInt(grpM)}`;
-      } else if (card.kind === "critBonus") {
-        effect = isTr ? `Kritik Gücü +${lv * card.addPerLv}×` : `Crit Power +${lv * card.addPerLv}×`;
-      } else if (card.kind === "shardBoost") {
-        effect = isTr ? `Kapsül & KM Taşı +%${Math.round(lv * card.pctPerLv * 100)}◆` : `+${Math.round(lv * card.pctPerLv * 100)}%◆ Shards`;
-      } else if (card.kind === "speed") {
-        effect = isTr ? `Tüm Hızlar +%${Math.round(lv * card.addPerLv * 100)}` : `ALL Speed +${Math.round(lv * card.addPerLv * 100)}%`;
-      } else if (card.kind === "discount") {
-        effect = isTr ? `Tesis Maliyeti -%${Math.min(55, Math.round(lv * card.pctPerLv * 100))}` : `Facility Cost -${Math.min(55, Math.round(lv * card.pctPerLv * 100))}%`;
-      } else if (card.kind === "critChance") {
-        effect = isTr ? `Kritik Şansı +%${Math.round(lv * card.addPerLv * 100)}` : `Crit Chance +${Math.round(lv * card.addPerLv * 100)}%`;
-      } else if (card.kind === "allProfit") {
-        effect = isTr ? `TÜM Kazanç ×${Math.pow(card.multPerLv, lv).toFixed(2).replace(/\.00$/, "")}` : `ALL Profit ×${Math.pow(card.multPerLv, lv).toFixed(2).replace(/\.00$/, "")}`;
-      } else if (card.kind === "speedMult") {
-        effect = isTr ? `TÜM Hızlar ×${Math.pow(card.multPerLv, lv).toFixed(2).replace(/\.00$/, "")}` : `ALL Speed ×${Math.pow(card.multPerLv, lv).toFixed(2).replace(/\.00$/, "")}`;
-      } else if (card.kind === "angelLord") {
-        effect = isTr ? `Çekirdek +%${lv * card.angelPctPerLv} & Maliyet -%${lv * Math.round(card.discPerLv * 100)}` : `Core +${lv * card.angelPctPerLv}% & Cost -${lv * Math.round(card.discPerLv * 100)}%`;
-      }
-      return {
-        name: isTr ? card.nameTr : card.name,
-        quote: isTr ? card.quoteTr : card.quote,
-        effect
-      };
-    },
-
-    hireOrUpgradeManager(i) {
-      this.upgradeOrHireCard(`c_t${i}`);
-    },
-
-    upgradeOrHireCard(cardId) {
-      const card = CARDS.find((c) => c.id === cardId);
-      if (!card) return;
-      const st = this.getCardState(cardId);
-      const disp = this.getCardDisplay(card);
-
-      if (st.lv <= 0) {
-        return; // Cards unlock exclusively via Supply Capsules
-      } else {
-        const { reqCopies, reqShards } = this.getCardUpgradeCost(card);
-        if (st.copies < reqCopies || this.state.shards < reqShards) return;
-        st.copies -= reqCopies;
-        this.state.shards -= reqShards;
-        this.state.shardsSpentTotal += reqShards;
-        this.state.mgrUpgradesTotal += 1;
-        st.lv += 1;
-        if (card.kind === "tier") {
-          this.state.managers[card.tier] = st.lv;
-          this.state.running[card.tier] = true;
-        }
-        global.AudioFX.playMilestone();
-        this.engine.triggerVFX(card.tier ?? -1, true);
-        this.showToast(`${disp.name} Sv.${st.lv}!`);
-      }
-      this.renderActiveTab();
-      this.updateHUD();
-      this.evaluateContextualTips();
-      this.saveState();
-    },
-
-    /* ==================== AdComm-Style Supply Capsules ==================== */
-    rollCardFromRarity(rarity, forceFirstTier) {
-      if (rarity === "common") {
-        if (forceFirstTier) return CARDS[0];
-        // Prioritize unlocked facilities that still need automation (fair AdComm-style pacing)
-        const needAuto = [];
-        for (let i = 0; i < TIERS.length; i++) {
-          if (this.state.levels[i] > 0 && (this.state.managers[i] || 0) === 0) needAuto.push(i);
-        }
-        if (needAuto.length > 0 && Math.random() < 0.68) {
-          return CARDS[needAuto[Math.floor(Math.random() * needAuto.length)]];
-        }
-        const maxUnlocked = Math.min(TIERS.length - 1, Math.max(2, this.state.levels.filter((x) => x > 0).length + 1));
-        const idx = Math.floor(Math.random() * (maxUnlocked + 1));
-        return CARDS[idx];
-      }
-      const pool = SPECIAL_CARDS.filter((c) => c.rarity === rarity);
-      return pool[Math.floor(Math.random() * pool.length)];
-    },
-
-    generateCapsuleDrops(tier, bonusCash) {
-      const boost = this.getShardBoostMult();
-      const cfg = {
-        wooden:  { stacks: 2, shards: [18, 30],   probs: [0.85, 0.135, 0.014, 0.001], guarantees: [] },
-        steel:   { stacks: 3, shards: [40, 68],   probs: [0.70, 0.24,  0.055, 0.005], guarantees: [] },
-        gold:    { stacks: 3, shards: [90, 145],  probs: [0.52, 0.34,  0.125, 0.015], guarantees: ["rare"] },
-        supreme: { stacks: 4, shards: [180, 290], probs: [0.30, 0.38,  0.24,  0.08],  guarantees: ["epic", this.state.rank >= 10 ? "supreme" : "rare"] }
-      }[tier] || { stacks: 2, shards: [18, 30], probs: [0.85, 0.135, 0.014, 0.001], guarantees: [] };
-
-      const drops = [];
-      const shardAmt = Math.round((cfg.shards[0] + Math.random() * (cfg.shards[1] - cfg.shards[0])) * boost);
-      drops.push({ kind: "shards", amount: shardAmt });
-      if (bonusCash && bonusCash > 0) {
-        drops.push({ kind: "cash", amount: bonusCash });
-      }
-
-      const rarities = ["common", "rare", "epic", "supreme"];
-      const needsStarterAuto = this.getCardState("c_t0").lv <= 0;
-      for (let s = 0; s < cfg.stacks; s++) {
-        const forceT0 = needsStarterAuto && s === 0;
-        let rar = forceT0 ? "common" : cfg.guarantees[s];
-        if (!rar) {
-          const r = Math.random();
-          let acc = 0;
-          rar = "common";
-          for (let k = 0; k < rarities.length; k++) {
-            acc += cfg.probs[k];
-            if (r <= acc) { rar = rarities[k]; break; }
-          }
-        }
-        const card = this.rollCardFromRarity(rar, forceT0);
-        const qty = rar === "common" ? (2 + Math.floor(Math.random() * 4))
-                  : rar === "rare" ? (1 + Math.floor(Math.random() * 3))
-                  : 1;
-        drops.push({ kind: "card", card, qty: (forceT0 && !this.state.ftueDone) ? Math.max(qty, 3) : qty });
-      }
-      if (!this.state.ftueDone && needsStarterAuto) {
-        const sd = drops.find((d) => d.kind === "shards");
-        if (sd) sd.amount = Math.max(sd.amount, 60);
-      }
-      return drops;
-    },
-
-    openCapsule(tier, bonusCash) {
-      const T = global.I18N;
-      const drops = this.generateCapsuleDrops(tier, bonusCash);
-      this._capsuleSession = { tier, drops, revealed: 0, opened: false };
-
-      const titleKey = { wooden: "capWooden", steel: "capSteel", gold: "capGold", supreme: "capSupreme" }[tier] || "capWooden";
-      document.getElementById("cap-modal-title").textContent = T.t(titleKey);
-      document.getElementById("cap-modal-sub").textContent = T.t("capSub");
-      document.getElementById("cap-tier-tag").textContent = tier.toUpperCase();
-      document.getElementById("crate-tap-label").textContent = T.t("capTapOpen");
-
-      const crate = document.getElementById("btn-capsule-crate");
-      crate.className = `capsule-crate tier-${tier}`;
-      crate.style.display = "flex";
-      document.getElementById("capsule-drops").innerHTML = "";
-
-      const nextBtn = document.getElementById("btn-capsule-next");
-      nextBtn.textContent = T.t("capOpenAll");
-      document.getElementById("modal-capsule").classList.add("open");
-    },
-
-    applyCapsuleDrop(drop) {
-      if (drop.kind === "shards") {
-        this.state.shards += drop.amount;
-        return { isNew: false };
-      }
-      if (drop.kind === "cash") {
-        this.addCash(drop.amount);
-        return { isNew: false };
-      }
-      if (drop.kind === "card") {
-        const st = this.getCardState(drop.card.id);
-        let isNew = false;
-        if (st.lv <= 0) {
-          isNew = true;
-          st.lv = 1;
-          st.copies += Math.max(0, drop.qty - 1);
-          if (drop.card.kind === "tier") {
-            this.state.managers[drop.card.tier] = 1;
-            this.state.running[drop.card.tier] = true;
-          }
+      let px = clientX, py = clientY;
+      if (px == null || py == null) {
+        if (this.engine.playerScreen && this.engine.playerScreen.visible) {
+          px = this.engine.playerScreen.x + (Math.random() - 0.5) * 32;
+          py = this.engine.playerScreen.y - 16;
         } else {
-          st.copies += drop.qty;
+          px = window.innerWidth * 0.5;
+          py = window.innerHeight * 0.65;
         }
-        return { isNew };
       }
-      return { isNew: false };
+      this.spawnFloatPop(px, py, `+${fmtMoney(amt)}`, crit);
+
+      const now = Date.now();
+      if (this.state.tapsTotal === 1 || (now - this._lastTapBubbleTs > 3200 && Math.random() < 0.45)) {
+        this._lastTapBubbleTs = now;
+        this.spawnSpeechBubble(global.I18N.playerBubble(), false, 0);
+      }
+
+      this.evaluateFtue();
+      this.updateHUD();
     },
 
-    advanceCapsuleModal(revealAll) {
-      const ses = this._capsuleSession;
-      if (!ses) {
-        this.closeModal("modal-capsule");
+    buyStation(i) {
+      const { qty, cost } = this.getBulkCost(i, this.state.buyMode);
+      if (this.state.cash < cost) return;
+      this.state.cash -= cost;
+      const wasZero = this.state.levels[i] === 0;
+      this.state.levels[i] += qty;
+      global.AudioFX.playBuy();
+      this.engine.triggerVFX(i, wasZero);
+      if (wasZero) {
+        this.showToast(`${global.I18N.tierName(i)}!`);
+        global.PortalSDK.happytime();
+      }
+      this.renderDrawer();
+      this.evaluateFtue();
+      this.updateHUD();
+      this.saveState();
+    },
+
+    recruitCultist() {
+      const cost = this.getRecruitCost();
+      if (this.state.cash < cost) return;
+      this.state.cash -= cost;
+      this.state.cultists += 1;
+      this.state.cultistsRecruited += 1;
+      global.AudioFX.playMilestone();
+      this.engine.triggerVFX(0, true);
+      this.spawnSpeechBubble(global.I18N.workerBubble(), true, 0);
+      this.renderDrawer();
+      this.evaluateFtue();
+      this.updateHUD();
+      this.saveState();
+    },
+
+    assignManager(i) {
+      if (this.state.levels[i] <= 0 || this.state.managers[i] > 0) return;
+      if (this.state.cultists < 1) return;
+      this.state.cultists -= 1;
+      this.state.managers[i] = 1;
+      global.AudioFX.playMilestone();
+      this.engine.triggerVFX(i, true);
+      this.showToast(`${global.I18N.tierName(i)} → ${global.I18N.t("stationAuto")}!`);
+      if (!this.state.ftueDone && this.state.ftueStep === "assign_mgr" && this.state.cultists === 0) {
+        // Gift 1 bonus cultist after automating Garage so player can immediately try Sacrifice!
+        this.state.cultists += 1;
+      }
+      this.renderDrawer();
+      this.evaluateFtue();
+      this.updateHUD();
+      this.saveState();
+    },
+
+    sacrificeCultists(count) {
+      const n = Math.min(this.state.cultists, count || 1);
+      if (n <= 0) return;
+      this.state.cultists -= n;
+      this.state.sacrificedTotal += n;
+      this.state.params += n;
+      global.AudioFX.playPrestige();
+      global.PortalSDK.happytime();
+      this.engine.triggerSacrifice();
+      this.showToast(`🔥 +${n} 🔮 · ×${(1 + this.state.sacrificedTotal * 0.25).toFixed(2)}`);
+      this.renderDrawer();
+      this.evaluateFtue();
+      this.updateHUD();
+      this.saveState();
+    },
+
+    buyAltarPerk(id) {
+      const ap = ALTAR_PERKS.find((x) => x.id === id);
+      if (!ap || this.state.angelUpgrades[id] || this.state.params < ap.cost) return;
+      this.state.params -= ap.cost;
+      this.state.angelUpgrades[id] = true;
+      global.AudioFX.playPrestige();
+      this.engine.triggerSacrifice();
+      this.renderDrawer();
+      this.updateHUD();
+      this.saveState();
+    },
+
+    grandAscend() {
+      const gain = this.getPendingGrandCores();
+      if (gain < 1) return;
+      this.state.params += gain;
+      this.state.prestigeCount += 1;
+      this.state.cash = 4;
+      this.state.runEarned = 4;
+      this.state.levels = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      this.state.managers = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      this.state.progress = new Array(10).fill(0);
+      this.state.upgrades = {};
+      global.AudioFX.playPrestige();
+      global.PortalSDK.happytime();
+      this.engine.triggerSacrifice();
+      this.showToast(`🌌 +${gain} 🔮!`);
+      this.renderDrawer();
+      this.updateHUD();
+      this.saveState();
+    },
+
+    buyResearch(id) {
+      const u = RESEARCH_UPGRADES.find((x) => x.id === id);
+      if (!u || this.state.upgrades[id] || this.state.cash < u.cost) return;
+      this.state.cash -= u.cost;
+      this.state.upgrades[id] = true;
+      global.AudioFX.playBuy();
+      this.engine.triggerVFX(u.tier >= 0 ? u.tier : -1, true);
+      this.renderDrawer();
+      this.updateHUD();
+      this.saveState();
+    },
+
+    async triggerAd2x() {
+      if (Date.now() < this.state.ad2xEnd) return;
+      const ok = await global.PortalSDK.showRewardedAd("2x Profit");
+      if (!ok) return;
+      this.state.ad2xEnd = Date.now() + AD_2X_MS;
+      global.AudioFX.playMilestone();
+      this.renderDrawer();
+      this.updateHUD();
+      this.saveState();
+    },
+
+    async triggerAdWarp() {
+      if (Date.now() < this.state.adWarpEnd) return;
+      const ok = await global.PortalSDK.showRewardedAd("15m Warp");
+      if (!ok) return;
+      this.state.adWarpEnd = Date.now() + AD_WARP_COOLDOWN_MS;
+      const gain = Math.max(50, this.getAutoRate() * 900);
+      this.addCash(gain);
+      global.AudioFX.playMilestone();
+      this.showToast(`⚡ +${fmtMoney(gain)}!`);
+      this.renderDrawer();
+      this.updateHUD();
+      this.saveState();
+    },
+
+    /* ==================== Objectives ==================== */
+    getCurrentObjective() {
+      const idx = Math.min(this.state.missionIdx || 0, OBJECTIVES.length - 1);
+      const o = OBJECTIVES[idx];
+      let cur = 0;
+      if (o.kind === "taps") cur = this.state.tapsTotal;
+      else if (o.kind === "tier") cur = this.state.levels[o.tier] || 0;
+      else if (o.kind === "cultists") cur = this.state.cultistsRecruited || 0;
+      else if (o.kind === "mgr") cur = this.state.managers[o.tier] || 0;
+      else if (o.kind === "sacrifice") cur = this.state.sacrificedTotal || 0;
+      return { ...o, cur, ready: cur >= o.target, idx };
+    },
+
+    claimObjective() {
+      const obj = this.getCurrentObjective();
+      if (!obj.ready) {
+        if (obj.kind === "tier") this.openDrawer("stations");
+        else if (obj.kind === "cultists" || obj.kind === "mgr") this.openDrawer("cultists");
+        else if (obj.kind === "sacrifice") this.openDrawer("altar");
         return;
       }
-      const T = global.I18N;
-      const crate = document.getElementById("btn-capsule-crate");
-      const grid = document.getElementById("capsule-drops");
-      const nextBtn = document.getElementById("btn-capsule-next");
+      this.addCash(obj.reward);
+      this.state.missionIdx = (this.state.missionIdx || 0) + 1;
+      global.AudioFX.playMission();
+      global.PortalSDK.happytime();
+      this.showToast(`🎯 +${fmtMoney(obj.reward)}!`);
+      this.updateHUD();
+      this.saveState();
+    },
 
-      if (ses.revealed >= ses.drops.length) {
-        this._capsuleSession = null;
-        this.closeModal("modal-capsule");
-        this.renderActiveTab();
-        this.updateHUD();
+    /* ==================== 5-Step Guided Onboarding ==================== */
+    evaluateFtue() {
+      const box = document.getElementById("tut-coach");
+      if (this.state.ftueDone) {
+        box.classList.remove("visible");
+        document.querySelectorAll(".tut-highlight").forEach((el) => el.classList.remove("tut-highlight"));
+        return;
+      }
+      const st = this.state;
+      const steps = [
+        { id: "tap_vibe", sel: "#btn-vibe-tap", done: () => st.tapsTotal >= 1 },
+        { id: "buy_station", sel: this.activeDrawer === "stations" ? '[data-buy-station="0"]' : '[data-drawer="stations"]', done: () => st.levels[0] >= 2 || st.levels[1] >= 1 },
+        { id: "recruit_cultist", sel: this.activeDrawer === "cultists" ? "#btn-recruit-cultist" : '[data-drawer="cultists"]', done: () => st.cultistsRecruited >= 1 },
+        { id: "assign_mgr", sel: this.activeDrawer === "cultists" ? '[data-assign-mgr="0"]' : '[data-drawer="cultists"]', done: () => st.managers[0] >= 1 },
+        { id: "sacrifice_altar", sel: this.activeDrawer === "altar" ? "#btn-sacrifice-one" : '[data-drawer="altar"]', done: () => st.sacrificedTotal >= 1 }
+      ];
+      let idx = steps.findIndex((s) => s.id === st.ftueStep);
+      if (idx < 0) idx = 0;
+      while (idx < steps.length && steps[idx].done()) idx++;
+      if (idx >= steps.length) {
+        st.ftueDone = true;
+        st.ftueStep = null;
+        box.classList.remove("visible");
+        document.querySelectorAll(".tut-highlight").forEach((el) => el.classList.remove("tut-highlight"));
+        this.showToast(global.I18N.t("ftueDoneToast"));
         this.saveState();
         return;
       }
-
-      if (!ses.opened) {
-        ses.opened = true;
-        crate.style.display = "none";
-        this.engine.triggerVFX(-1, true);
-      }
-
-      const endIdx = revealAll ? ses.drops.length : Math.min(ses.drops.length, ses.revealed + 1);
-      for (let k = ses.revealed; k < endIdx; k++) {
-        const drop = ses.drops[k];
-        const { isNew } = this.applyCapsuleDrop(drop);
-        const tile = document.createElement("div");
-        if (drop.kind === "shards") {
-          tile.className = "drop-tile currency";
-          tile.innerHTML = `<div class="rarity-tag rare">◆ SHARDS</div>
-            <strong class="tabular" style="font-size:18px;color:var(--accent-primary);">+${fmtInt(drop.amount)}◆</strong>`;
-          global.AudioFX.playMission();
-        } else if (drop.kind === "cash") {
-          tile.className = "drop-tile currency";
-          tile.innerHTML = `<div class="rarity-tag common">${T.t("cash")}</div>
-            <strong class="tabular" style="font-size:18px;color:var(--status-ok);">+${fmtMoney(drop.amount)}</strong>`;
-          global.AudioFX.playBuy();
-        } else {
-          const c = drop.card;
-          const disp = this.getCardDisplay(c);
-          const rarLabel = T.t("rarity" + c.rarity.charAt(0).toUpperCase() + c.rarity.slice(1));
-          tile.className = `drop-tile rarity-${c.rarity}`;
-          tile.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
-              <span class="rarity-tag ${c.rarity}">${rarLabel}</span>
-              ${isNew ? `<span class="new-badge">${T.t("cardNew")}</span>` : `<span class="tabular" style="font-size:12px;font-weight:800;">+${drop.qty}×</span>`}
-            </div>
-            <div class="drop-card-row">
-              <div class="drop-art">${global.AI_ICONS ? global.AI_ICONS.card(c) : ""}</div>
-              <div style="min-width:0;display:flex;flex-direction:column;gap:2px;">
-                <strong style="font-size:13px;line-height:1.15;">${disp.name}</strong>
-                <span style="font-size:11px;color:var(--accent-cyan);">${disp.effect}</span>
-              </div>
-            </div>`;
-          if (c.rarity === "supreme" || c.rarity === "epic") global.AudioFX.playPrestige();
-          else global.AudioFX.playMilestone();
-        }
-        grid.appendChild(tile);
-      }
-      ses.revealed = endIdx;
-
-      if (ses.revealed >= ses.drops.length) {
-        nextBtn.textContent = T.t("capCollect");
-      } else {
-        nextBtn.textContent = `${T.t("capOpenAll")} (${ses.drops.length - ses.revealed})`;
-      }
-      this.updateHUD();
-      this.saveState();
-    },
-
-    claimFreeCapsule() {
-      const now = Date.now();
-      if ((this.state.freeCapsuleEnd || 0) > now) return;
-      this.state.freeCapsuleEnd = now + FREE_CAPSULE_COOLDOWN_MS;
-      this.openCapsule("wooden", Math.max(15, this.getEstimatedRunRate() * 35));
-      this.saveState();
-    },
-
-    async claimAdCapsule() {
-      const now = Date.now();
-      if ((this.state.adCapsuleEnd || 0) > now) return;
-      const ok = await global.PortalSDK.showRewardedAd(global.I18N.t("adCapBtn"));
-      if (!ok) return;
-      this.state.adCapsuleEnd = Date.now() + AD_CAPSULE_COOLDOWN_MS;
-      this.openCapsule("steel", Math.max(35, this.getEstimatedRunRate() * 90));
-      this.saveState();
-    },
-
-    /* ==================== AdCap Angel Investor Sacrifice Upgrades ==================== */
-    buyAngelUpgrade(auId) {
-      const au = ANGEL_UPGRADES.find((x) => x.id === auId);
-      if (!au || this.state.angelUpgrades[auId]) return;
-      if (this.state.params < au.cost) return;
-
-      const T = global.I18N;
-      const isTr = T.current === "tr";
-      const auName = isTr ? au.nameTr : au.name;
-      const ratio = au.cost / Math.max(1, this.state.params);
-      if (ratio > 0.25) {
-        const msg = T.t("angelConfirm", { cost: fmtInt(au.cost), pct: Math.round(ratio * 100), name: auName });
-        if (!confirm(msg)) return;
-      }
-
-      this.state.params -= au.cost;
-      this.state.angelsSpent = (this.state.angelsSpent || 0) + au.cost;
-      this.state.angelUpgrades[auId] = true;
-      if (au.type === "tierFree") {
-        this.state.levels[au.tier] += au.freeQty;
-      }
-
-      global.AudioFX.playPrestige();
-      global.PortalSDK.happytime();
-      this.engine.triggerVFX(-1, true);
-      this.spawnStageCenterPop(`★ ${auName}!`, true);
-      this.showToast(`★ ${auName} (${isTr ? au.descTr : au.desc})`);
-      this.renderActiveTab();
-      this.updateHUD();
-      this.saveState();
-    },
-
-    buyUpgrade(uid) {
-      const u = UPGRADES.find((x) => x.id === uid);
-      if (!u || this.state.upgrades[uid] || this.state.cash < u.cost) return;
-      this.state.cash -= u.cost;
-      this.state.upgrades[uid] = true;
-      global.AudioFX.playMilestone();
-      this.engine.triggerVFX(u.tier ?? -1, true);
-      const uName = (global.I18N.current === "tr" && u.nameTr) ? u.nameTr : u.name;
-      this.showToast(`✓ ${uName}`);
-      if (this.activeTipId === "research") this.dismissTip("research");
-      this.renderActiveTab();
-      this.updateHUD();
-      this.evaluateContextualTips();
-      this.saveState();
-    },
-
-    /* ==================== Authentic AdComm Mission Queue ==================== */
-    getSlotCount() {
-      return this.state.rank <= 2 ? 2 : 3;
-    },
-
-    getActiveVisibleMissions() {
-      const queue = getRankMissionQueue(this.state.rank);
-      const remaining = queue.filter((m) => !this.state.rankMissionsDone[m.id]);
-      return {
-        queue,
-        doneCount: queue.length - remaining.length,
-        visible: remaining.slice(0, this.getSlotCount())
-      };
-    },
-
-    getMissionProgress(m) {
-      if (m.kind === "tier") return this.state.levels[m.tier] || 0;
-      if (m.kind === "collect") return Math.max(0, this.state.runEarned - (this.state.rankStartCash || 0));
-      if (m.kind === "cycles") return Math.max(0, this.state.cyclesTotal - (this.state.rankStartCycles || 0));
-      if (m.kind === "mgrs") return Object.values(this.state.cards || {}).filter((c) => c && c.lv > 0).length;
-      if (m.kind === "mgrUpg") return Math.max(0, this.state.mgrUpgradesTotal - (this.state.rankStartMgrUpg || 0));
-      if (m.kind === "upgs") return Object.keys(this.state.upgrades).length;
-      if (m.kind === "spendShards") return Math.max(0, this.state.shardsSpentTotal - (this.state.rankStartShardsSpent || 0));
-      if (m.kind === "drones") return Math.max(0, this.state.dronesCaught - (this.state.rankStartDrones || 0));
-      return 0;
-    },
-
-    getMissionLabel(m) {
-      const T = global.I18N;
-      if (m.kind === "tier") return T.t("mOwn", { n: m.target, tier: T.tierName(m.tier) });
-      if (m.kind === "collect") return T.t("mCollect", { cash: fmtMoney(m.target) });
-      if (m.kind === "cycles") return T.t("mCycles", { n: m.target });
-      if (m.kind === "mgrs") return T.t("mMgrs", { n: m.target });
-      if (m.kind === "mgrUpg") return T.t("mMgrUpg", { n: m.target });
-      if (m.kind === "upgs") return T.t("mUpgs", { n: m.target });
-      if (m.kind === "spendShards") return T.t("mSpendShards", { n: m.target });
-      if (m.kind === "drones") return T.t("mDrones", { n: m.target });
-      return "";
-    },
-
-    claimMission(mid) {
-      const queue = getRankMissionQueue(this.state.rank);
-      const m = queue.find((x) => x.id === mid);
-      if (!m || this.state.rankMissionsDone[mid]) return;
-      if (this.getMissionProgress(m) < m.target) return;
-
-      this.state.rankMissionsDone[mid] = true;
-      this.addCash(m.rewardCash);
-      this.state.shards += m.rewardShards;
-      global.AudioFX.playMission();
-      global.PortalSDK.happytime();
-      this.engine.triggerVFX(-1, true);
-      this.spawnStageCenterPop(`+${fmtMoney(m.rewardCash)} · +${m.rewardShards}◆`, true);
-
-      if (this.activeTipId === "mission") this.dismissTip("mission");
-      this._missionRenderKey = "";
-      this.renderMissions();
-      this.renderActiveTab();
-      this.updateHUD();
-      this.saveState();
-    },
-
-    executeRankUp() {
-      const { queue, doneCount } = this.getActiveVisibleMissions();
-      if (doneCount < queue.length) return;
-      this.state.rank += 1;
-      this.state.rankMissionsDone = {};
-      this.state.rankStartCash = this.state.runEarned;
-      this.state.rankStartCycles = this.state.cyclesTotal;
-      this.state.rankStartDrones = this.state.dronesCaught;
-      this.state.rankStartMgrUpg = this.state.mgrUpgradesTotal;
-      this.state.rankStartShardsSpent = this.state.shardsSpentTotal;
-
-      const capsuleCash = Math.round(50 * Math.pow(5.8, this.state.rank - 2));
-      const capTier = (this.state.rank % 5 === 0) ? "supreme" : (this.state.rank >= 4 ? "gold" : "steel");
-
-      global.AudioFX.playPrestige();
-      global.PortalSDK.happytime();
-      this.engine.triggerVFX(-1, true);
-      this.spawnStageCenterPop(`${global.I18N.t("rank")} ${this.state.rank}!`, true);
-
-      this._missionRenderKey = "";
-      this.renderMissions();
-      this.renderActiveTab();
-      this.updateHUD();
-      this.saveState();
-      this.openCapsule(capTier, capsuleCash);
-    },
-
-    /* ==================== Contextual In-Game Guide (Never Stacked!) ==================== */
-    showTip(id, selector) {
-      if (this.state.seenTips[id] || this.activeTipId) return;
-      const tip = global.I18N.tip(id);
-      if (!tip) return;
-      this.activeTipId = id;
-      const box = document.getElementById("tut-coach");
-      document.getElementById("tut-badge").textContent = global.I18N.t("tipBadge");
-      document.getElementById("btn-tut-dismiss").textContent = global.I18N.t("tipOk");
-      document.getElementById("tut-title").textContent = tip.title;
-      document.getElementById("tut-body").textContent = tip.body;
-      box.classList.add("visible");
-      document.querySelectorAll(".tut-highlight").forEach((el) => el.classList.remove("tut-highlight"));
-      if (selector) {
-        const target = document.querySelector(selector);
-        if (target) target.classList.add("tut-highlight");
-      }
-    },
-
-    dismissTip(id) {
-      const targetId = id || this.activeTipId;
-      if (targetId) this.state.seenTips[targetId] = true;
-      this.activeTipId = null;
-      document.getElementById("tut-coach").classList.remove("visible");
-      document.querySelectorAll(".tut-highlight").forEach((el) => el.classList.remove("tut-highlight"));
-      this.saveState();
-    },
-
-    /* ==================== Enforced FTUE (9 steps through first Rank-Up) ==================== */
-    getFtueSteps() {
-      const st = this.state;
-      const missionsDone = () => this.getActiveVisibleMissions().doneCount;
-      const c0 = () => this.getCardState("c_t0");
-      return [
-        { id: "tap_laptop", sel: '[data-trigger-gen="0"]', tab: "empire", done: () => st.cyclesTotal >= 1 },
-        { id: "buy_laptop", sel: '[data-buy-gen="0"]', tab: "empire", done: () => st.levels[0] >= 5 },
-        { id: "claim_mission", sel: ".mission-card.claimable", tab: "empire", done: () => st.rank > 1 || missionsDone() >= 1 },
-        { id: "open_cards_tab", sel: '[data-tab="managers"]', tab: "managers", done: () => this.activeTab === "managers" },
-        { id: "open_free_capsule", sel: "#btn-free-capsule", tab: "managers", done: () => c0().lv >= 1 && !document.getElementById("modal-capsule").classList.contains("open") },
-        { id: "upgrade_card", sel: '[data-card-act="c_t0"]', tab: "managers", done: () => c0().lv >= 2 },
-        { id: "back_to_empire", sel: '[data-tab="empire"]', tab: "empire", done: () => this.activeTab === "empire" },
-        { id: "finish_rank1", sel: ".mission-card.claimable", tab: "empire", done: () => st.rank > 1 || (() => { const m = this.getActiveVisibleMissions(); return m.doneCount >= m.queue.length; })() },
-        { id: "rank_up", sel: "#btn-rank-up", tab: "empire", done: () => st.rank >= 2 }
-      ];
-    },
-
-    finishFtue(skipped) {
-      this.state.ftueDone = true;
-      this.state.ftueStep = null;
-      this.clearFtueUI();
-      if (!skipped) {
-        this.showToast(global.I18N.t("ftueDoneToast"));
-      }
-      this.saveState();
-    },
-
-    clearFtueUI() {
-      document.getElementById("tut-coach").classList.remove("visible");
-      document.querySelectorAll(".tut-highlight").forEach((el) => el.classList.remove("tut-highlight"));
-      document.querySelectorAll(".ftue-dimmed").forEach((el) => el.classList.remove("ftue-dimmed"));
-      this._ftueShown = null;
-    },
-
-    evaluateFtue() {
-      const steps = this.getFtueSteps();
-      let idx = steps.findIndex((x) => x.id === this.state.ftueStep);
-      if (idx < 0) idx = 0;
-      // advance through any already-completed steps
-      let guard = 0;
-      while (idx < steps.length && steps[idx].done() && guard++ < 12) {
-        idx++;
-        // card upgrade not affordable at the time it begins -> skip it
-        if (idx < steps.length && steps[idx].id === "upgrade_card" && !this.canUpgradeCard(CARDS[0]) && this.getCardState("c_t0").lv < 2) idx++;
-      }
-      if (idx >= steps.length) { this.finishFtue(false); return; }
       const step = steps[idx];
-      if (this.state.ftueStep !== step.id) { this.state.ftueStep = step.id; this.saveState(); }
-
-      const modalOpen = document.querySelector(".modal-backdrop.open");
-      const box = document.getElementById("tut-coach");
+      if (st.ftueStep !== step.id) { st.ftueStep = step.id; this.saveState(); }
       const T = global.I18N;
-      if (modalOpen && step.id !== "open_free_capsule") { box.classList.remove("visible"); return; }
       const key = step.id + "|" + T.current;
-      if (this._ftueShown !== key) {
-        const txt = T.ftueStep(step.id) || { title: "", body: "" };
+      if (this._lastFtueKey !== key) {
+        const txt = T.ftueStep(step.id);
         document.getElementById("tut-badge").textContent = T.t("tipBadge");
         document.getElementById("tut-step-label").textContent = T.t("ftueStep", { n: idx + 1, total: steps.length });
         document.getElementById("btn-tut-dismiss").textContent = T.t("ftueSkip");
         document.getElementById("tut-title").textContent = txt.title;
         document.getElementById("tut-body").textContent = txt.body;
-        this._ftueShown = key;
+        this._lastFtueKey = key;
       }
-      document.getElementById("tut-step-bar").style.width = `${(idx / steps.length) * 100}%`;
+      document.getElementById("tut-step-bar").style.width = `${((idx + 1) / steps.length) * 100}%`;
       box.classList.add("visible");
 
-      // highlight (re-applied each tick, since panels re-render)
-      let target = modalOpen ? null : document.querySelector(step.sel);
-      if (step.id === "open_free_capsule" && modalOpen) target = (document.getElementById("btn-capsule-crate").style.display !== "none") ? document.getElementById("btn-capsule-crate") : document.getElementById("btn-capsule-next");
-      document.querySelectorAll(".tut-highlight").forEach((el) => { if (el !== target) el.classList.remove("tut-highlight"); });
+      document.querySelectorAll(".tut-highlight").forEach((el) => el.classList.remove("tut-highlight"));
+      const target = document.querySelector(step.sel);
       if (target) target.classList.add("tut-highlight");
-      // forced feel: dim other main tabs
-      document.querySelectorAll("[data-tab]").forEach((b) => {
-        const dim = b.dataset.tab !== step.tab && b.dataset.tab !== this.activeTab;
-        b.classList.toggle("ftue-dimmed", dim);
-      });
     },
 
-    evaluateContextualTips() {
-      if (!this.state.ftueDone) {
-        if (this.activeTipId) this.dismissTip();
-        this.evaluateFtue();
+    /* ==================== Drawer Management ==================== */
+    openDrawer(name) {
+      if (this.activeDrawer === name) {
+        this.closeDrawer();
         return;
       }
-      if (this.state.guideSuppressed) {
-        if (this.activeTipId) this.dismissTip();
-        return;
-      }
-      if (this.activeTipId) {
-        // Auto-clear current tip if its condition is already fulfilled
-        if (this.activeTipId === "run" && this.state.cyclesTotal >= 2) this.dismissTip("run");
-        else if (this.activeTipId === "buy" && this.state.levels[0] >= 2) this.dismissTip("buy");
-        else if (this.activeTipId === "tier2" && this.state.levels[1] >= 1) this.dismissTip("tier2");
-        else if (this.activeTipId === "manager" && this.state.managers.some((m) => m > 0)) this.dismissTip("manager");
-        else if (this.activeTipId === "research" && Object.keys(this.state.upgrades).length > 0) this.dismissTip("research");
-        else if (this.activeTipId === "drone" && !this.droneActive) this.dismissTip("drone");
-        return;
-      }
-
-      // Check natural contextual moments (at most ONE tip shown, never back-to-back!)
-      if (!this.state.seenTips.run && this.state.cyclesTotal < 2) {
-        this.showTip("run", '[data-trigger-gen="0"]');
-      } else if (!this.state.seenTips.buy && this.state.levels[0] === 1 && this.state.cash >= TIERS[0].baseCost * 1.07) {
-        this.showTip("buy", '[data-buy-gen="0"]');
-      } else if (!this.state.seenTips.tier2 && this.state.levels[1] === 0 && this.state.cash >= TIERS[1].baseCost) {
-        this.showTip("tier2", '[data-buy-gen="1"]');
-      } else if (!this.state.seenTips.drone && this.droneActive) {
-        this.showTip("drone", "#drone-alert");
-      } else if (!this.state.seenTips.mission && this.hasClaimableMission()) {
-        this.showTip("mission", "#mission-strip");
-      } else if (!this.state.seenTips.manager && Object.values(this.state.cards || {}).every((c) => !c || c.lv === 0) && this.state.cyclesTotal >= 4 && (this.state.freeCapsuleEnd || 0) <= Date.now()) {
-        this.showTip("manager", '[data-tab="managers"]');
-      } else if (!this.state.seenTips.research && Object.keys(this.state.upgrades).length === 0 && this.state.cash >= UPGRADES[0].cost) {
-        this.showTip("research", '[data-tab="upgrades"]');
-      } else if (!this.state.seenTips.prestige && this.getPendingParams() >= 1) {
-        this.showTip("prestige", '[data-tab="prestige"]');
-      }
+      this.activeDrawer = name;
+      document.querySelectorAll(".dock-btn").forEach((b) => b.classList.toggle("active", b.dataset.drawer === name));
+      document.getElementById("drawer-sheet").classList.add("open");
+      this.renderDrawer();
+      this.evaluateFtue();
+    },
+    closeDrawer() {
+      this.activeDrawer = null;
+      document.querySelectorAll(".dock-btn").forEach((b) => b.classList.remove("active"));
+      document.getElementById("drawer-sheet").classList.remove("open");
+      this.evaluateFtue();
     },
 
-    hasClaimableMission() {
-      const { visible } = this.getActiveVisibleMissions();
-      return visible.some((m) => this.getMissionProgress(m) >= m.target);
+    renderDrawer() {
+      if (!this.activeDrawer) return;
+      const T = global.I18N;
+      const isTr = T.current === "tr";
+      const sheet = document.getElementById("drawer-sheet");
+      if (!sheet.classList.contains("open")) return;
+
+      const meta = {
+        stations: { ico: "🖥️", title: T.t("dockStations"), buy: true },
+        cultists: { ico: "🧙", title: T.t("dockCultists"), buy: false },
+        altar:    { ico: "🔥", title: T.t("dockAltar"),    buy: false },
+        boosts:   { ico: "⚡", title: T.t("dockBoosts"),   buy: false }
+      }[this.activeDrawer];
+
+      document.getElementById("drawer-icon").textContent = meta.ico;
+      document.getElementById("drawer-title").textContent = meta.title;
+      document.getElementById("drawer-buymode").style.display = meta.buy ? "inline-flex" : "none";
+
+      const body = document.getElementById("drawer-body");
+      let html = "";
+
+      if (this.activeDrawer === "stations") {
+        TIERS.forEach((t, i) => {
+          const lv = this.state.levels[i];
+          const prevUnlocked = i === 0 || this.state.levels[i - 1] > 0;
+          if (!prevUnlocked && lv === 0) return;
+          const { qty, cost } = this.getBulkCost(i, this.state.buyMode);
+          const canBuy = this.state.cash >= cost;
+          const ms = this.getNextMilestone(lv);
+          const msPct = ms ? Math.min(100, (lv / ms.target) * 100) : 100;
+          const auto = this.state.managers[i] > 0;
+          const rateTxt = lv > 0 ? `${fmtMoney(this.getTierPayout(i) / this.getTierCycle(i))}/s` : T.t("stationLocked");
+          const iconSvg = global.AI_ICONS ? global.AI_ICONS.tier(i) : "";
+
+          html += `
+            <div class="cult-card ${lv === 0 ? "locked" : ""}">
+              <div class="card-left">
+                <div class="art-box">${iconSvg}</div>
+                <div class="card-info">
+                  <div class="card-title-row">
+                    <span class="card-name">${T.tierName(i)}</span>
+                    ${lv > 0 ? `<span class="card-lv tabular">Lv.${lv}</span>` : ""}
+                    ${lv > 0 ? `<span class="card-auto">${auto ? T.t("stationAuto") : T.t("stationManual")}</span>` : ""}
+                  </div>
+                  <div class="card-meta tabular">${rateTxt}${ms ? ` · ${ms.target} → ${ms.label}` : ""}</div>
+                  ${lv > 0 && ms ? `<div class="mini-prog"><div class="mini-prog-fill" style="width:${msPct}%"></div></div>` : ""}
+                </div>
+              </div>
+              <button class="btn ${canBuy ? "btn-primary" : ""} card-action-btn tabular" data-buy-station="${i}" type="button" ${canBuy ? "" : "disabled"}>
+                <span>${lv === 0 ? T.t("stationUnlock") : `${T.t("stationUpgrade")} +${qty}`}</span>
+                <small>${fmtMoney(cost)}</small>
+              </button>
+            </div>`;
+        });
+      } else if (this.activeDrawer === "cultists") {
+        const recCost = this.getRecruitCost();
+        const canRec = this.state.cash >= recCost;
+        html += `
+          <div class="cult-card altar-hero">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <div>
+                <div style="font-size:15px;font-weight:800;">🧙 ${T.t("recruitTitle")}</div>
+                <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">${T.t("recruitDesc")}</div>
+              </div>
+              <span class="card-lv tabular" style="font-size:14px;padding:4px 10px;">👥 ${this.state.cultists}</span>
+            </div>
+            <button class="btn ${canRec ? "btn-cult" : ""} tabular" id="btn-recruit-cultist" type="button" style="margin-top:10px;width:100%;" ${canRec ? "" : "disabled"}>
+              ${T.t("recruitBtn")} · ${fmtMoney(recCost)}
+            </button>
+          </div>
+          <div class="settings-label" style="margin-top:4px;">${T.t("mgrSectionTitle")}</div>`;
+
+        TIERS.forEach((t, i) => {
+          if (this.state.levels[i] <= 0) return;
+          const hired = this.state.managers[i] > 0;
+          const canHire = !hired && this.state.cultists >= 1;
+          const iconSvg = global.AI_ICONS ? global.AI_ICONS.tier(i) : "";
+          html += `
+            <div class="cult-card">
+              <div class="card-left">
+                <div class="art-box">${iconSvg}</div>
+                <div class="card-info">
+                  <div class="card-name">${T.tierName(i)}</div>
+                  <div class="card-meta">${hired ? T.t("mgrAssigned") : (isTr ? "1 Mürit atayarak otomatize et" : "Assign 1 Cultist to automate")}</div>
+                </div>
+              </div>
+              <button class="btn ${hired ? "btn-ad" : (canHire ? "btn-primary" : "")} tabular" data-assign-mgr="${i}" type="button" ${hired || !canHire ? "disabled" : ""}>
+                ${hired ? `✓ ${T.t("stationAuto")}` : `${T.t("mgrAssignBtn")} (1 👥)`}
+              </button>
+            </div>`;
+        });
+      } else if (this.activeDrawer === "altar") {
+        const cultCount = this.state.cultists;
+        const mult = (1 + (this.state.sacrificedTotal || 0) * 0.25).toFixed(2);
+        const grandGain = this.getPendingGrandCores();
+        html += `
+          <div class="cult-card altar-hero">
+            <div style="font-size:16px;font-weight:900;">🔥 ${T.t("altarTitle")}</div>
+            <div style="font-size:12.5px;color:var(--text-secondary);margin:4px 0 8px;">${T.t("altarDesc")}</div>
+            <div class="card-lv tabular" style="align-self:flex-start;margin-bottom:10px;">
+              ${T.t("altarBonusStat", { mult, count: this.state.sacrificedTotal || 0 })}
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn ${cultCount >= 1 ? "btn-cult" : ""} tabular" id="btn-sacrifice-one" type="button" style="flex:1;" ${cultCount >= 1 ? "" : "disabled"}>
+                ${cultCount >= 1 ? T.t("altarSacrificeBtn", { n: 1, cores: 1 }) : T.t("altarNeedCultist")}
+              </button>
+              ${cultCount > 1 ? `<button class="btn btn-gold tabular" id="btn-sacrifice-all" type="button">${T.t("altarSacrificeBtn", { n: cultCount, cores: cultCount })}</button>` : ""}
+            </div>
+          </div>
+
+          <div class="cult-card">
+            <div class="card-info">
+              <div class="card-name">🌌 ${T.t("altarGrandTitle")}</div>
+              <div class="card-meta">${grandGain >= 1 ? T.t("altarGrandDesc", { gain: fmtInt(grandGain) }) : T.t("altarGrandNeed", { need: fmtMoney(PRESTIGE_DIVISOR) })}</div>
+            </div>
+            <button class="btn ${grandGain >= 1 ? "btn-gold" : ""} tabular" id="btn-grand-ascend" type="button" ${grandGain >= 1 ? "" : "disabled"}>
+              ${grandGain >= 1 ? T.t("altarGrandBtn", { gain: fmtInt(grandGain) }) : "🔒"}
+            </button>
+          </div>
+
+          <div class="settings-label" style="margin-top:4px;">${T.t("altarPerksTitle")} · 🔮 ${fmtInt(this.state.params)}</div>`;
+
+        ALTAR_PERKS.forEach((ap) => {
+          const owned = !!this.state.angelUpgrades[ap.id];
+          const canBuy = !owned && this.state.params >= ap.cost;
+          html += `
+            <div class="cult-card">
+              <div class="card-info">
+                <div class="card-name">${isTr ? ap.nameTr : ap.name}</div>
+                <div class="card-meta">${isTr ? ap.descTr : ap.desc}</div>
+              </div>
+              <button class="btn ${owned ? "btn-ad" : (canBuy ? "btn-cult" : "")} tabular" data-altar-perk="${ap.id}" type="button" ${owned || !canBuy ? "disabled" : ""}>
+                ${owned ? `✓ ${T.t("ownedTag")}` : `🔮 ${ap.cost}`}
+              </button>
+            </div>`;
+        });
+      } else if (this.activeDrawer === "boosts") {
+        const now = Date.now();
+        const ad2xRem = Math.max(0, (this.state.ad2xEnd - now) / 1000);
+        const warpRem = Math.max(0, (this.state.adWarpEnd - now) / 1000);
+        html += `
+          <div class="settings-label">${T.t("boostsAdTitle")}</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-ad tabular" id="btn-drawer-2x" type="button" style="flex:1;" ${ad2xRem > 0 ? "disabled" : ""}>
+              ${ad2xRem > 0 ? T.t("ad2xActive", { t: fmtTime(ad2xRem) }) : T.t("ad2x")}
+            </button>
+            <button class="btn btn-gold tabular" id="btn-drawer-warp" type="button" style="flex:1;" ${warpRem > 0 ? "disabled" : ""}>
+              ${warpRem > 0 ? T.t("adWarpCd", { t: fmtTime(warpRem) }) : T.t("adWarp")}
+            </button>
+          </div>
+          <div class="settings-label" style="margin-top:6px;">${T.t("boostsResTitle")}</div>`;
+
+        RESEARCH_UPGRADES.forEach((u) => {
+          const owned = !!this.state.upgrades[u.id];
+          const canBuy = !owned && this.state.cash >= u.cost;
+          html += `
+            <div class="cult-card">
+              <div class="card-info">
+                <div class="card-name">${isTr ? u.nameTr : u.name}</div>
+                <div class="card-meta">${u.tier >= 0 ? T.tierName(u.tier) : (isTr ? "Tüm İstasyonlar" : "All Stations")} · ×${u.mult}</div>
+              </div>
+              <button class="btn ${owned ? "btn-ad" : (canBuy ? "btn-primary" : "")} tabular" data-buy-res="${u.id}" type="button" ${owned || !canBuy ? "disabled" : ""}>
+                ${owned ? `✓ ${T.t("ownedTag")}` : fmtMoney(u.cost)}
+              </button>
+            </div>`;
+        });
+      }
+
+      body.innerHTML = html;
+
+      body.querySelectorAll("[data-buy-station]").forEach((b) => b.addEventListener("click", () => this.buyStation(Number(b.dataset.buyStation))));
+      const recBtn = document.getElementById("btn-recruit-cultist");
+      if (recBtn) recBtn.addEventListener("click", () => this.recruitCultist());
+      body.querySelectorAll("[data-assign-mgr]").forEach((b) => b.addEventListener("click", () => this.assignManager(Number(b.dataset.assignMgr))));
+      const sac1 = document.getElementById("btn-sacrifice-one");
+      if (sac1) sac1.addEventListener("click", () => this.sacrificeCultists(1));
+      const sacAll = document.getElementById("btn-sacrifice-all");
+      if (sacAll) sacAll.addEventListener("click", () => this.sacrificeCultists(this.state.cultists));
+      const grandBtn = document.getElementById("btn-grand-ascend");
+      if (grandBtn) grandBtn.addEventListener("click", () => this.grandAscend());
+      body.querySelectorAll("[data-altar-perk]").forEach((b) => b.addEventListener("click", () => this.buyAltarPerk(b.dataset.altarPerk)));
+      const b2x = document.getElementById("btn-drawer-2x");
+      if (b2x) b2x.addEventListener("click", () => this.triggerAd2x());
+      const bWarp = document.getElementById("btn-drawer-warp");
+      if (bWarp) bWarp.addEventListener("click", () => this.triggerAdWarp());
+      body.querySelectorAll("[data-buy-res]").forEach((b) => b.addEventListener("click", () => this.buyResearch(b.dataset.buyRes)));
     },
 
-    /* ==================== 3D Investor Drone & Rewarded Ads ==================== */
-    spawnInvestorDrone() {
+    /* ==================== VFX & Speech Bubbles ==================== */
+    spawnFloatPop(x, y, text, crit) {
+      const layer = document.getElementById("vfx-layer");
+      if (!layer || layer.childElementCount > 18) return;
+      const el = document.createElement("div");
+      el.className = "float-pop tabular" + (crit ? " crit" : "");
+      el.textContent = text;
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+      layer.appendChild(el);
+      setTimeout(() => el.remove(), 950);
+    },
+
+    spawnSpeechBubble(text, isWorker, tierIdx) {
+      const layer = document.getElementById("bubble-layer");
+      if (!layer || layer.childElementCount > 3) return;
+      let x = window.innerWidth * 0.5;
+      let y = window.innerHeight * 0.48;
+      if (tierIdx === 0 && this.engine.playerScreen && this.engine.playerScreen.visible) {
+        x = this.engine.playerScreen.x;
+        y = this.engine.playerScreen.y - 12;
+      } else if (tierIdx > 0 && this.engine.workerScreens[tierIdx] && this.engine.workerScreens[tierIdx].visible) {
+        x = this.engine.workerScreens[tierIdx].x;
+        y = this.engine.workerScreens[tierIdx].y - 12;
+      }
+      x = Math.max(120, Math.min(window.innerWidth - 120, x));
+      y = Math.max(110, Math.min(window.innerHeight - 200, y));
+
+      const el = document.createElement("div");
+      el.className = "speech-bubble" + (isWorker ? " worker" : "");
+      el.textContent = text;
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+      layer.appendChild(el);
+      setTimeout(() => el.remove(), 3400);
+    },
+
+    showToast(msg) {
+      const stack = document.getElementById("toast-stack");
+      if (!stack) return;
+      if (stack.childElementCount > 2) stack.firstElementChild.remove();
+      const el = document.createElement("div");
+      el.className = "toast";
+      el.textContent = msg;
+      stack.appendChild(el);
+      setTimeout(() => el.remove(), 2800);
+    },
+
+    showNextJoke(initial) {
+      const list = global.I18N.jokes();
+      if (!list || !list.length) return;
+      if (initial) this.jokeIdx = Math.floor(Math.random() * list.length);
+      else this.jokeIdx = (this.jokeIdx + 1) % list.length;
+      const el = document.getElementById("ticker-text");
+      if (el) el.textContent = list[this.jokeIdx];
+    },
+
+    /* ==================== Investor Drone ==================== */
+    spawnDrone() {
       if (this.droneActive) return;
       this.droneActive = true;
-      this.droneLife = 30;
+      this.droneLife = 28;
       document.getElementById("drone-alert").classList.add("visible");
       global.AudioFX.playDrone();
-      this.evaluateContextualTips();
     },
-
     openDroneModal() {
       if (!this.droneActive) return;
       this.droneActive = false;
-      this.droneTimer = 48 + Math.random() * 20;
-      this.state.dronesCaught = (this.state.dronesCaught || 0) + 1;
+      this.droneTimer = 42 + Math.random() * 20;
       document.getElementById("drone-alert").classList.remove("visible");
       document.getElementById("drone-hitbox").classList.remove("visible");
-      if (this.activeTipId === "drone") this.dismissTip("drone");
 
-      const rate = this.getEstimatedRunRate();
-      const freeCash = Math.max(20, rate * 45);
-      const freeShards = 12 + this.state.rank * 3;
-      const adCash = Math.max(80, rate * 240);
-      this.pendingDroneDrop = { freeCash, freeShards, adCash };
-
-      document.getElementById("drone-modal-title").textContent = global.I18N.t("droneModalTitle");
-      document.getElementById("drone-modal-desc").textContent = global.I18N.droneJoke();
-      document.getElementById("btn-drone-free").textContent = global.I18N.t("droneFreeBtn", { cash: fmtMoney(freeCash), shards: freeShards });
-      document.getElementById("btn-drone-ad").textContent = global.I18N.t("droneAdBtn", { cash: fmtMoney(adCash) });
+      const cash = Math.max(40, this.getAutoRate() * 45 + this.getTapPower() * 14);
+      this._pendingDroneCash = cash;
+      document.getElementById("drone-quote").textContent = global.I18N.droneJoke();
+      document.getElementById("drone-cash-val").textContent = `+${fmtMoney(cash)}`;
+      document.getElementById("btn-drone-claim").textContent = global.I18N.t("droneFreeCultBtn", { cash: fmtMoney(cash) });
+      document.getElementById("btn-drone-ad").textContent = global.I18N.t("droneAdCultBtn");
       document.getElementById("modal-drone").classList.add("open");
-      this.saveState();
     },
-
-    claimDroneFree() {
-      const drop = this.pendingDroneDrop;
+    claimDrone(withAd) {
       document.getElementById("modal-drone").classList.remove("open");
-      if (!drop) return;
-      this.pendingDroneDrop = null;
-      this.addCash(drop.freeCash);
-      this.state.shards += drop.freeShards;
-      global.AudioFX.playMission();
-      this.engine.triggerVFX(-1, true);
-      this.spawnStageCenterPop(`+${fmtMoney(drop.freeCash)} · +${drop.freeShards}◆`, true);
-      this.showToast(global.I18N.t("toastDroneFree", { cash: fmtMoney(drop.freeCash), shards: drop.freeShards }));
-      this.updateHUD();
-      this.saveState();
-    },
-
-    async claimDroneAd() {
-      const drop = this.pendingDroneDrop;
-      document.getElementById("modal-drone").classList.remove("open");
-      if (!drop) return;
-      this.pendingDroneDrop = null;
-      const ok = await global.PortalSDK.showRewardedAd(`5× Overclock (45s) + ${fmtMoney(drop.adCash)}`);
-      if (!ok) return;
-      this.addCash(drop.adCash);
-      this.state.shards += drop.freeShards;
-      this.state.overclockEnd = Date.now() + 45 * 1000;
-      global.AudioFX.playPrestige();
-      this.engine.triggerVFX(-1, true);
-      this.spawnStageCenterPop(`5× OVERCLOCK +${fmtMoney(drop.adCash)}`, true);
-      this.showToast(global.I18N.t("toastDroneAd", { cash: fmtMoney(drop.adCash) }));
-      this.updateHUD();
-      this.saveState();
-    },
-
-    async activateProfitAd() {
-      const ok = await global.PortalSDK.showRewardedAd(global.I18N.t("ad2x"));
-      if (!ok) return;
-      const now = Date.now();
-      const base = Math.max(now, this.state.adBoostEnd);
-      this.state.adBoostEnd = Math.min(now + 8 * 3600 * 1000, base + 4 * 3600 * 1000);
+      this.state.dronesCaught += 1;
+      const mult = withAd ? 3 : 1;
+      this.addCash((this._pendingDroneCash || 50) * mult);
+      if (withAd) this.state.cultists += 2;
       global.AudioFX.playMilestone();
       this.engine.triggerVFX(-1, true);
-      this.showToast("⚡ 2× Profit Boost (4h)!");
       this.updateHUD();
       this.saveState();
     },
 
-    async activateTimeWarpAd() {
-      const now = Date.now();
-      if (this.state.timeWarpCdEnd > now) return;
-      const autoRate = Math.max(this.getTotalPerSec(), this.getTierStats(0).perSec);
-      const payout = Math.max(75, autoRate * 900);
-      const ok = await global.PortalSDK.showRewardedAd(`${global.I18N.t("adWarp")} (${fmtMoney(payout)})`);
-      if (!ok) return;
-      this.addCash(payout);
-      this.state.timeWarpCdEnd = Date.now() + TIME_WARP_COOLDOWN_MS;
-      global.AudioFX.playMilestone();
-      this.engine.triggerVFX(-1, true);
-      this.spawnStageCenterPop(`+${fmtMoney(payout)}`, true);
-      this.showToast(`+${fmtMoney(payout)}`);
-      this.updateHUD();
-      this.saveState();
-    },
-
-    async executePrestige(withAdBonus) {
-      const baseGain = this.getPendingParams();
-      if (baseGain <= 0) return;
-      let gain = baseGain;
-      if (withAdBonus) {
-        const ok = await global.PortalSDK.showRewardedAd(global.I18N.t("prestigeAdBtn", { p: fmtInt(Math.ceil(baseGain * 1.25)) }));
-        if (!ok) return;
-        gain = Math.ceil(baseGain * 1.25);
-      }
-      this.state.params += gain;
-      this.state.prestigeCount += 1;
-      this.state.cash = 0;
-      this.state.runEarned = 0;
-      this.state.rankStartCash = 0;
-      const carryShards = (this.state.pendingShards || []).reduce((a, b) => a + (b || 0), 0);
-      this.state.levels = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-      this.state.progress = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-      this.state.running = [false, false, false, false, false, false, false, false, false, false];
-      this.state.pendingShards = [carryShards, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-      this.state.upgrades = {};
-      this.state.angelUpgrades = {};
-      this.syncCommonCardsFromManagers();
-      this.state.guideSuppressed = true;
-      ["run", "buy", "tier2", "mission", "drone", "manager", "research", "prestige"].forEach((k) => {
-        this.state.seenTips[k] = true;
-      });
-      if (this.activeTipId) this.dismissTip(this.activeTipId);
-      this._activeHolds.clear();
-
-      global.AudioFX.playPrestige();
-      global.PortalSDK.happytime();
-      this.engine.triggerVFX(-1, true);
-      const model = global.I18N.modelName(this.state.prestigeCount);
-      const effPct = this.getAngelEffectivenessPct();
-      this.spawnStageCenterPop(`${model} (+${fmtInt(gain)})`, true);
-      this.showToast(`${model} — +${fmtInt(this.state.params * effPct)}%`);
-      this.activeTab = "empire";
-      this.renderTabs();
-      this.updateHUD();
-      this.saveState();
-    },
-
-    /* ==================== News Ticker ==================== */
-    _refillJokeQueue(count, avoidIdx) {
-      const order = [];
-      for (let i = 0; i < count; i++) order.push(i);
-      for (let i = order.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        const tmp = order[i];
-        order[i] = order[j];
-        order[j] = tmp;
-      }
-      if (order.length > 1 && order[0] === avoidIdx) {
-        const swap = order[0];
-        order[0] = order[order.length - 1];
-        order[order.length - 1] = swap;
-      }
-      this._jokeQueue = order;
-      this._jokePos = 0;
-    },
-
-    showNextJoke(instant) {
-      const jokes = global.I18N.jokes();
-      if (!jokes.length) return;
-      const textEl = document.getElementById("ticker-text");
-      if (!textEl) return;
-      const lang = global.I18N.current;
-      if (!this._jokeQueue || this._jokeLang !== lang || this._jokeQueue.length !== jokes.length) {
-        this._jokeLang = lang;
-        this._refillJokeQueue(jokes.length, -1);
-      } else if (!instant) {
-        this._jokePos += 1;
-        if (this._jokePos >= this._jokeQueue.length) {
-          this._refillJokeQueue(jokes.length, this.jokeIndex);
-        }
-      }
-      this.jokeIndex = this._jokeQueue[this._jokePos] % jokes.length;
-      textEl.classList.remove("fade-in");
-      void textEl.offsetWidth;
-      textEl.textContent = jokes[this.jokeIndex];
-      textEl.classList.add("fade-in");
-    },
-
-    /* ==================== Simulation Tick ==================== */
+    /* ==================== Main Loop & HUD ==================== */
     tick(ts) {
       const dt = Math.min(0.1, (ts - this.lastFrame) / 1000);
       this.lastFrame = ts;
 
-      const crit = this.getCritStats();
+      // Passive automated station cycles
       for (let i = 0; i < TIERS.length; i++) {
-        if (this.state.levels[i] <= 0) continue;
-        const auto = this.state.managers[i] > 0;
-        if (auto) this.state.running[i] = true;
-        if (!this.state.running[i]) continue;
-
-        const stats = this.getTierStats(i);
-        this.state.progress[i] += dt / stats.cycle;
-        if (this.state.progress[i] >= 1) {
-          const cyclesDone = Math.floor(this.state.progress[i]);
-          this.state.cyclesTotal += cyclesDone;
-          let earned = stats.perCycle * cyclesDone;
-          if (cyclesDone === 1 && Math.random() < crit.chance) {
-            earned *= crit.bonus;
-            if (stats.cycle >= 2.5) this.engine.triggerVFX(i, false);
-          } else if (cyclesDone > 1) {
-            earned *= (1 + crit.chance * (crit.bonus - 1));
-          }
-          this.addCash(earned);
-          if (auto) this.state.progress[i] -= cyclesDone;
-          else {
-            this.state.progress[i] = 0;
-            this.state.running[i] = false;
+        if (this.state.levels[i] > 0 && this.state.managers[i] > 0) {
+          this.state.progress[i] += dt;
+          const cyc = this.getTierCycle(i);
+          if (this.state.progress[i] >= cyc) {
+            const count = Math.floor(this.state.progress[i] / cyc);
+            this.state.progress[i] -= count * cyc;
+            this.addCash(this.getTierPayout(i) * count);
+            this.state.cyclesTotal += count;
           }
         }
       }
 
-      if (this._activeHolds.size > 0) {
-        if (this.activeTab !== "empire" || document.querySelector(".modal-backdrop.open")) {
-          this._activeHolds.clear();
-          this.syncHoldClasses();
-        } else {
-          this._activeHolds.forEach((hold) => {
-            hold.elapsed += dt;
-            if (hold.kind === "trigger") {
-              if (this.state.levels[hold.tier] > 0 && this.state.managers[hold.tier] === 0 && !this.state.running[hold.tier]) {
-                this.triggerGenerator(hold.tier, undefined, undefined, true);
-              }
-            } else if (hold.kind === "buy") {
-              hold.nextAt -= dt;
-              if (hold.nextAt <= 0) {
-                const plan = this.getBuyPlan(hold.tier);
-                if (this.state.cash >= plan.cost) {
-                  this.buyGenerator(hold.tier);
-                  hold.nextAt = hold.elapsed > 1.1 ? 0.08 : 0.13;
-                } else {
-                  hold.nextAt = 0.06;
-                }
-              }
-            }
-          });
-        }
-      }
-
+      // Drone spawn/lifetime
       if (!this.droneActive) {
         this.droneTimer -= dt;
-        if (this.droneTimer <= 0) this.spawnInvestorDrone();
+        if (this.droneTimer <= 0) this.spawnDrone();
       } else {
         this.droneLife -= dt;
         if (this.droneLife <= 0) {
           this.droneActive = false;
-          this.droneTimer = 48 + Math.random() * 20;
+          this.droneTimer = 45;
           document.getElementById("drone-alert").classList.remove("visible");
           document.getElementById("drone-hitbox").classList.remove("visible");
-          if (this.activeTipId === "drone") this.dismissTip("drone");
         }
       }
 
+      // Periodic funny worker chatter
+      this.bubbleAccum += dt;
+      if (this.bubbleAccum >= 6.8) {
+        this.bubbleAccum = 0;
+        const autoWorkers = [];
+        for (let i = 1; i < 9; i++) if (this.state.levels[i] > 0 && this.state.managers[i] > 0) autoWorkers.push(i);
+        if (autoWorkers.length > 0 && Math.random() < 0.72) {
+          const pick = autoWorkers[Math.floor(Math.random() * autoWorkers.length)];
+          this.spawnSpeechBubble(global.I18N.workerBubble(), true, pick);
+        }
+      }
+
+      // Joke ticker rotation
       this.jokeTimer += dt;
-      if (this.jokeTimer >= 6.5) {
+      if (this.jokeTimer >= 7.0) {
         this.jokeTimer = 0;
         this.showNextJoke(false);
       }
 
-      const now = Date.now();
+      // Update 3D engine
       this.engine.updateState({
         levels: this.state.levels,
-        overclock: this.state.overclockEnd > now,
+        managers: this.state.managers,
+        overclock: Date.now() < this.overclockEnd,
         prestigeTier: this.state.prestigeCount,
         droneActive: this.droneActive
       });
       this.engine.render(ts);
 
-      // Position invisible circular hit-target directly over the 3D flying drone (ZERO text!)
-      const hitbox = document.getElementById("drone-hitbox");
+      // Update 3D drone hit target
+      const hb = document.getElementById("drone-hitbox");
       if (this.droneActive && this.engine.droneScreen.visible) {
-        const rect = this.engine.canvas.getBoundingClientRect();
-        const rx = Math.max(44, Math.min(rect.width - 44, this.engine.droneScreen.x));
-        const ry = Math.max(54, Math.min(rect.height - 64, this.engine.droneScreen.y));
-        hitbox.style.transform = `translate(${rx.toFixed(1)}px, ${ry.toFixed(1)}px) translate(-50%, -50%)`;
-        hitbox.classList.add("visible");
+        hb.classList.add("visible");
+        hb.style.left = `${this.engine.droneScreen.x}px`;
+        hb.style.top = `${this.engine.droneScreen.y}px`;
       } else {
-        hitbox.classList.remove("visible");
+        hb.classList.remove("visible");
       }
 
       this.uiAccum += dt;
-      if (this.uiAccum >= 0.08) {
+      if (this.uiAccum >= 0.1) {
         this.uiAccum = 0;
         this.updateHUD();
-        this.updateLiveRows();
-        this.evaluateContextualTips();
+        if (this.activeDrawer) this.renderDrawer();
       }
 
       this.saveAccum += dt;
-      if (this.saveAccum >= 6) {
+      if (this.saveAccum >= 5) {
         this.saveAccum = 0;
         this.saveState();
       }
     },
 
-    /* ==================== Canvas Controls ==================== */
+    updateHUD() {
+      const T = global.I18N;
+      const isTr = T.current === "tr";
+      document.getElementById("val-cash").textContent = fmtMoney(this.state.cash);
+      document.getElementById("val-rate").textContent = `${fmtMoney(this.getAutoRate())}/s`;
+      document.getElementById("val-cultists").textContent = fmtInt(this.state.cultists);
+      const pct = (this.state.params || 0) * 5 + (this.state.sacrificedTotal || 0) * 25;
+      document.getElementById("val-params").textContent = `${fmtInt(this.state.params)} (+${fmtInt(pct)}%)`;
+      document.getElementById("vibe-btn-sub").textContent = T.t("vibeBtnSub", { amt: fmtMoney(this.getTapPower()) });
+
+      const fpsEl = document.getElementById("hud-fps");
+      if (fpsEl) fpsEl.textContent = `${this.engine.fps} FPS · ${this.state.quality.toUpperCase()}`;
+
+      // Objective pill
+      const obj = this.getCurrentObjective();
+      const pill = document.getElementById("objective-pill");
+      pill.classList.toggle("claimable", obj.ready);
+      document.getElementById("obj-title").textContent = `${isTr ? obj.labelTr : obj.labelEn} (${fmtInt(Math.min(obj.cur, obj.target))}/${fmtInt(obj.target)})`;
+      document.getElementById("obj-bar-fill").style.width = `${Math.min(100, (obj.cur / obj.target) * 100)}%`;
+      document.getElementById("obj-reward").textContent = obj.ready ? T.t("objComplete") : `+${fmtMoney(obj.reward)}`;
+
+      // Dock badges
+      const buyableStations = TIERS.filter((_, i) => (i === 0 || this.state.levels[i - 1] > 0) && this.state.cash >= this.getBulkCost(i, this.state.buyMode).cost).length;
+      const bSt = document.getElementById("badge-stations");
+      bSt.style.display = buyableStations > 0 ? "inline-flex" : "none";
+      bSt.textContent = buyableStations;
+
+      const canRec = this.state.cash >= this.getRecruitCost() ? 1 : 0;
+      const canAssign = this.state.cultists > 0 && TIERS.some((_, i) => this.state.levels[i] > 0 && this.state.managers[i] === 0) ? 1 : 0;
+      const bCul = document.getElementById("badge-cultists");
+      bCul.style.display = (canRec + canAssign) > 0 ? "inline-flex" : "none";
+      bCul.textContent = canRec + canAssign;
+
+      const bAlt = document.getElementById("badge-altar");
+      bAlt.style.display = this.state.cultists > 0 ? "inline-flex" : "none";
+      bAlt.textContent = this.state.cultists;
+
+      const resAvail = RESEARCH_UPGRADES.filter((u) => !this.state.upgrades[u.id] && this.state.cash >= u.cost).length;
+      const bBst = document.getElementById("badge-boosts");
+      bBst.style.display = resAvail > 0 ? "inline-flex" : "none";
+      bBst.textContent = resAvail;
+    },
+
+    /* ==================== Bindings & Localization ==================== */
     bindCanvasInteractions(canvas) {
-      let dragging = false;
-      let moved = 0;
-      let lx = 0, ly = 0;
-
+      let dragging = false, moved = false, startX = 0, startY = 0;
       canvas.addEventListener("pointerdown", (e) => {
-        dragging = true;
-        moved = 0;
-        lx = e.clientX;
-        ly = e.clientY;
-        this.engine.autoOrbit = false;
+        dragging = true; moved = false; startX = e.clientX; startY = e.clientY;
+        canvas.setPointerCapture(e.pointerId);
       });
-
-      window.addEventListener("pointermove", (e) => {
+      canvas.addEventListener("pointermove", (e) => {
         if (!dragging) return;
-        const dx = e.clientX - lx;
-        const dy = e.clientY - ly;
-        moved += Math.abs(dx) + Math.abs(dy);
-        lx = e.clientX;
-        ly = e.clientY;
+        const dx = e.clientX - startX, dy = e.clientY - startY;
+        if (Math.hypot(dx, dy) > 6) moved = true;
         this.engine.targetYaw -= dx * 0.008;
-        this.engine.pitch = Math.max(0.22, Math.min(1.12, this.engine.pitch + dy * 0.006));
+        this.engine.pitch = Math.max(0.22, Math.min(1.05, this.engine.pitch + dy * 0.006));
+        startX = e.clientX; startY = e.clientY;
       });
-
-      window.addEventListener("pointerup", (e) => {
-        if (!dragging) return;
-        dragging = false;
-        if (moved < 9) {
-          const rect = canvas.getBoundingClientRect();
-          const cx = e.clientX - rect.left;
-          const cy = e.clientY - rect.top;
-          if (this.droneActive && this.engine.droneScreen.visible) {
-            const d = Math.hypot(cx - this.engine.droneScreen.x, cy - this.engine.droneScreen.y);
-            if (d < 78) {
-              this.openDroneModal();
-              return;
-            }
-          }
-          this.runIdleManualTiers(e.clientX, e.clientY);
+      canvas.addEventListener("pointerup", (e) => {
+        if (!moved) {
+          if (this.activeDrawer) this.closeDrawer();
+          this.vibeTap(e.clientX, e.clientY);
         }
+        dragging = false;
       });
-
       canvas.addEventListener("wheel", (e) => {
         e.preventDefault();
-        this.engine.targetDist = Math.max(8.5, Math.min(20, this.engine.targetDist + e.deltaY * 0.008));
+        this.engine.targetDist = Math.max(7.5, Math.min(20, this.engine.targetDist + e.deltaY * 0.01));
       }, { passive: false });
     },
 
-    /* ==================== UI & Localization ==================== */
-    setLanguage(code) {
-      this.state.lang = code;
-      global.I18N.setLang(code);
-      this._missionRenderKey = "";
-      this.applyTranslations();
-      this.renderTabs();
-      if (this.activeTipId) {
-        const tip = global.I18N.tip(this.activeTipId);
-        document.getElementById("tut-badge").textContent = global.I18N.t("tipBadge");
-        document.getElementById("btn-tut-dismiss").textContent = global.I18N.t("tipOk");
-        document.getElementById("tut-title").textContent = tip.title;
-        document.getElementById("tut-body").textContent = tip.body;
-      }
-      this.showNextJoke(true);
-      this.updateHUD();
-      this.saveState();
-    },
-
-    applyTranslations() {
-      const T = global.I18N;
-      document.documentElement.lang = T.current;
-      document.getElementById("brand-sub-text").textContent = T.t("appSub");
-      document.getElementById("lbl-cash").textContent = T.t("cash");
-      document.getElementById("lbl-rate").textContent = T.t("autoOut");
-      document.getElementById("lbl-params").textContent = T.t("params");
-      document.getElementById("btn-lang-label").textContent = T.current.toUpperCase();
-      document.getElementById("tab-lbl-empire").textContent = T.t("tabEmpire");
-      document.getElementById("tab-lbl-managers").textContent = T.t("tabManagers");
-      document.getElementById("tab-lbl-upgrades").textContent = T.t("tabResearch");
-      document.getElementById("tab-lbl-prestige").textContent = T.t("tabPrestige");
-      document.getElementById("lbl-batch").textContent = T.t("batchLabel");
-      document.getElementById("col-facility").textContent = T.t("colFacility");
-      document.getElementById("col-output").textContent = T.t("colOutput");
-      document.getElementById("col-action").textContent = T.t("colAction");
-      document.getElementById("stage-hint-text").textContent = T.t("hintOrbit");
-      document.getElementById("drone-alert-title").textContent = T.t("droneTitle");
-      document.getElementById("drone-alert-sub").textContent = T.t("droneSub");
-      document.getElementById("settings-title").textContent = T.t("gfxTitle");
-      document.getElementById("lbl-gfx-preset").textContent = T.t("gfxPreset");
-      document.getElementById("lbl-gfx-sub").textContent = T.t("gfxPresetSub");
-      document.getElementById("lbl-gfx-fps").textContent = T.t("gfxFps");
-      document.getElementById("lbl-gfx-sdk").textContent = T.t("gfxSdk");
-      document.getElementById("lbl-gfx-lang").textContent = T.t("gfxLang");
-      document.getElementById("btn-replay-tut").textContent = T.t("gfxReplayTut");
-      document.getElementById("btn-reset-save").textContent = T.t("gfxReset");
-      document.getElementById("ad-modal-title").textContent = T.t("adModalTitle");
-      document.getElementById("ad-modal-desc").textContent = T.t("adModalDesc");
-      document.getElementById("lbl-ad-reward").textContent = T.t("adReward");
-      document.getElementById("off-title").textContent = T.t("offTitle");
-      document.getElementById("off-label").textContent = T.t("offLabel");
-      document.getElementById("btn-offline-1x").textContent = T.t("offFreeBtn");
-      this.renderLanguageGrid();
-    },
-
-    renderLanguageGrid() {
-      const grid = document.getElementById("lang-grid");
-      if (!grid) return;
-      grid.innerHTML = global.I18N.languages.map((l) => `
-        <button class="btn btn-compact ${l.code === global.I18N.current ? "btn-primary" : ""}" data-set-lang="${l.code}" type="button">
-          <span style="opacity:0.75;font-family:var(--font-mono);font-size:12px;">${l.flag}</span>
-          <span>${l.label}</span>
-        </button>`).join("");
-      grid.querySelectorAll("[data-set-lang]").forEach((b) => {
-        b.addEventListener("click", () => this.setLanguage(b.dataset.setLang));
-      });
-    },
-
     bindUI() {
-      document.querySelectorAll("[data-tab]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          this.activeTab = btn.dataset.tab;
-          this.renderTabs();
+      const tapBtn = document.getElementById("btn-vibe-tap");
+      const stopHold = () => {
+        tapBtn.classList.remove("pressing");
+        if (this._holdTimer) { clearInterval(this._holdTimer); this._holdTimer = null; }
+      };
+      tapBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        tapBtn.classList.add("pressing");
+        this.vibeTap();
+        stopHold();
+        tapBtn.classList.add("pressing");
+        this._holdTimer = setInterval(() => this.vibeTap(), 120);
+      });
+      tapBtn.addEventListener("pointerup", stopHold);
+      tapBtn.addEventListener("pointercancel", stopHold);
+      tapBtn.addEventListener("pointerleave", stopHold);
+
+      document.querySelectorAll("[data-drawer]").forEach((b) => {
+        b.addEventListener("click", () => this.openDrawer(b.dataset.drawer));
+      });
+      document.getElementById("btn-close-drawer").addEventListener("click", () => this.closeDrawer());
+      document.querySelectorAll("[data-buymode]").forEach((b) => {
+        b.addEventListener("click", () => {
+          this.state.buyMode = Number(b.dataset.buymode);
+          document.querySelectorAll("[data-buymode]").forEach((x) => x.classList.toggle("active", x === b));
+          this.renderDrawer();
+          this.saveState();
         });
       });
 
-      document.querySelectorAll("[data-buymode]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          this.state.buyMode = Number(btn.dataset.buymode);
-          document.querySelectorAll("[data-buymode]").forEach((b) => b.classList.toggle("active", b === btn));
-          this.renderActiveTab();
-        });
-      });
-
-      document.getElementById("btn-ad-2x").addEventListener("click", () => this.activateProfitAd());
-      document.getElementById("btn-ad-warp").addEventListener("click", () => this.activateTimeWarpAd());
-      document.getElementById("drone-alert").addEventListener("click", () => this.openDroneModal());
+      document.getElementById("objective-pill").addEventListener("click", () => this.claimObjective());
+      document.getElementById("news-ticker").addEventListener("click", () => { this.showNextJoke(false); this.jokeTimer = 0; });
       document.getElementById("drone-hitbox").addEventListener("click", () => this.openDroneModal());
-      document.getElementById("btn-drone-free").addEventListener("click", () => this.claimDroneFree());
-      document.getElementById("btn-drone-ad").addEventListener("click", () => this.claimDroneAd());
-      document.getElementById("btn-close-drone").addEventListener("click", () => this.closeModal("modal-drone"));
-      const capCrate = document.getElementById("btn-capsule-crate");
-      const capNext = document.getElementById("btn-capsule-next");
-      if (capCrate) capCrate.addEventListener("click", () => this.advanceCapsuleModal(false));
-      if (capNext) capNext.addEventListener("click", () => this.advanceCapsuleModal(true));
-      document.getElementById("btn-rank-up").addEventListener("click", () => this.executeRankUp());
-      document.getElementById("btn-tut-dismiss").addEventListener("click", () => { if (!this.state.ftueDone) this.finishFtue(true); else this.dismissTip(); });
-      const newsTicker = document.getElementById("news-ticker");
-      if (newsTicker) {
-        const nextNews = () => {
-          this.showNextJoke(false);
-          this.jokeTimer = 0;
-          global.AudioFX.playTap();
-        };
-        newsTicker.addEventListener("click", nextNews);
-        newsTicker.addEventListener("keydown", (e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            nextNews();
-          }
-        });
-      }
+      document.getElementById("drone-alert").addEventListener("click", () => this.openDroneModal());
+      document.getElementById("btn-close-drone").addEventListener("click", () => document.getElementById("modal-drone").classList.remove("open"));
+      document.getElementById("btn-drone-claim").addEventListener("click", () => this.claimDrone(false));
+      document.getElementById("btn-drone-ad").addEventListener("click", async () => {
+        if (await global.PortalSDK.showRewardedAd("Drone 3x")) this.claimDrone(true);
+      });
+
+      document.getElementById("btn-tut-dismiss").addEventListener("click", () => {
+        this.state.ftueDone = true;
+        this.state.ftueStep = null;
+        this.evaluateFtue();
+        this.saveState();
+      });
 
       document.getElementById("btn-mute").addEventListener("click", () => {
         this.state.muted = !this.state.muted;
         global.AudioFX.setMuted(this.state.muted);
-        this.updateMuteBtn();
+        this.updateMuteIcon();
         this.saveState();
       });
 
-      document.getElementById("btn-lang").addEventListener("click", () => {
-        this.openSettingsModal();
-        const langSec = document.getElementById("lang-section");
-        if (langSec) langSec.scrollIntoView({ behavior: "smooth", block: "start" });
+      document.getElementById("btn-lang").addEventListener("click", () => document.getElementById("modal-settings").classList.add("open"));
+      document.getElementById("btn-settings").addEventListener("click", () => {
+        document.getElementById("modal-fps-readout").textContent = `${this.engine.fps} FPS · WebGL2 PBR`;
+        document.getElementById("modal-settings").classList.add("open");
+      });
+      document.getElementById("btn-close-settings").addEventListener("click", () => document.getElementById("modal-settings").classList.remove("open"));
+
+      document.querySelectorAll("[data-quality]").forEach((b) => {
+        b.addEventListener("click", () => {
+          this.state.quality = b.dataset.quality;
+          this.engine.setQuality(this.state.quality);
+          document.querySelectorAll("[data-quality]").forEach((x) => x.classList.toggle("active", x === b));
+          this.saveState();
+        });
       });
 
-      document.getElementById("btn-settings").addEventListener("click", () => this.openSettingsModal());
-      document.getElementById("btn-close-settings").addEventListener("click", () => this.closeModal("modal-settings"));
       document.getElementById("btn-replay-tut").addEventListener("click", () => {
-        this.state.seenTips = {};
-        this.state.guideSuppressed = false;
-        this.state.ftueDone = this.state.rank >= 2;
-        this.state.ftueStep = this.state.ftueDone ? null : "tap_laptop";
-        this._ftueShown = null;
-        this.activeTipId = null;
-        this.closeModal("modal-settings");
-        this.evaluateContextualTips();
+        this.state.ftueDone = false;
+        this.state.ftueStep = "tap_vibe";
+        this._lastFtueKey = null;
+        document.getElementById("modal-settings").classList.remove("open");
+        this.evaluateFtue();
         this.saveState();
       });
+
       document.getElementById("btn-reset-save").addEventListener("click", () => {
         if (!confirm(global.I18N.t("gfxResetConfirm"))) return;
         const keepLang = this.state.lang;
         this.state = createDefaultState();
         this.state.lang = keepLang;
-        this.activeTipId = null;
-        this._ftueShown = null;
-        this._activeHolds.clear();
-        this.engine.setQuality(this.state.quality);
-        this._missionRenderKey = "";
-        this.saveState();
-        this.closeModal("modal-settings");
-        this.renderTabs();
-        this.evaluateContextualTips();
+        this._lastFtueKey = null;
+        this.closeDrawer();
+        document.getElementById("modal-settings").classList.remove("open");
+        this.evaluateFtue();
         this.updateHUD();
+        this.saveState();
       });
+    },
 
-      const panel = document.getElementById("panel-scroll");
-      if (panel) {
-        panel.addEventListener("pointerdown", (e) => {
-          if (e.pointerType === "mouse" && e.button !== 0) return;
-          const claimBtn = e.target.closest("[data-claim-shard]");
-          if (claimBtn) {
-            e.preventDefault();
-            this.claimPendingShards(Number(claimBtn.dataset.claimShard), e.clientX, e.clientY);
-            return;
-          }
-          const trigBtn = e.target.closest("[data-trigger-gen]");
-          if (trigBtn && !trigBtn.disabled) {
-            const tier = Number(trigBtn.dataset.triggerGen);
-            this.triggerGenerator(tier, e.clientX, e.clientY, false);
-            this._activeHolds.set(e.pointerId, { kind: "trigger", tier, elapsed: 0, nextAt: 0 });
-            this.syncHoldClasses();
-            return;
-          }
-          const buyBtn = e.target.closest("[data-buy-gen]");
-          if (buyBtn) {
-            const tier = Number(buyBtn.dataset.buyGen);
-            if (this.state.cash >= this.getBuyPlan(tier).cost) {
-              this.buyGenerator(tier);
-            }
-            this._activeHolds.set(e.pointerId, { kind: "buy", tier, elapsed: 0, nextAt: 0.28 });
-            this.syncHoldClasses();
-          }
-        });
+    applyTranslations() {
+      const T = global.I18N;
+      document.documentElement.lang = T.current;
+      document.getElementById("btn-lang-label").textContent = T.current.toUpperCase();
+      document.getElementById("brand-sub-text").textContent = T.t("cultSub");
+      document.getElementById("lbl-cash").textContent = T.t("cash");
+      document.getElementById("lbl-rate").textContent = T.t("autoOut");
+      document.getElementById("lbl-cultists").textContent = T.t("cultists");
+      document.getElementById("lbl-params").textContent = T.t("cores");
+      document.getElementById("vibe-btn-title").textContent = T.t("vibeBtnTitle");
+      document.getElementById("dock-lbl-stations").textContent = T.t("dockStations");
+      document.getElementById("dock-lbl-cultists").textContent = T.t("dockCultists");
+      document.getElementById("dock-lbl-altar").textContent = T.t("dockAltar");
+      document.getElementById("dock-lbl-boosts").textContent = T.t("dockBoosts");
+      document.getElementById("drone-alert-title").textContent = T.t("droneAlertShort");
+      document.getElementById("btn-replay-tut").textContent = T.t("gfxReplayTut");
+      document.getElementById("btn-reset-save").textContent = T.t("gfxResetSave");
+      this.updateMuteIcon();
 
-        panel.addEventListener("click", (e) => {
-          if (e.detail !== 0) return; // Pointer clicks already handled on pointerdown
-          const claimBtn = e.target.closest("[data-claim-shard]");
-          if (claimBtn) {
-            this.claimPendingShards(Number(claimBtn.dataset.claimShard));
-            return;
-          }
-          const trigBtn = e.target.closest("[data-trigger-gen]");
-          if (trigBtn && !trigBtn.disabled) {
-            this.triggerGenerator(Number(trigBtn.dataset.triggerGen));
-            return;
-          }
-          const buyBtn = e.target.closest("[data-buy-gen]");
-          if (buyBtn) {
-            this.buyGenerator(Number(buyBtn.dataset.buyGen));
-          }
-        });
-
-        panel.addEventListener("contextmenu", (e) => {
-          if (e.target.closest("[data-trigger-gen], [data-buy-gen], [data-claim-shard]")) {
-            e.preventDefault();
-          }
-        });
-      }
-
-      const releasePointer = (e) => {
-        if (this._activeHolds.delete(e.pointerId)) {
-          this.syncHoldClasses();
-        }
-      };
-      window.addEventListener("pointerup", releasePointer);
-      window.addEventListener("pointercancel", releasePointer);
-      window.addEventListener("blur", () => {
-        if (this._activeHolds.size > 0) {
-          this._activeHolds.clear();
-          this.syncHoldClasses();
-        }
-      });
-      document.addEventListener("visibilitychange", () => {
-        if (document.hidden && this._activeHolds.size > 0) {
-          this._activeHolds.clear();
-          this.syncHoldClasses();
-        }
-      });
-
-      document.querySelectorAll("[data-quality]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          this.state.quality = btn.dataset.quality;
-          this.engine.setQuality(this.state.quality);
-          this.renderGraphicsReport();
+      const grid = document.getElementById("lang-grid");
+      grid.innerHTML = T.languages.map((l) => `
+        <button class="btn btn-compact lang-btn ${l.code === T.current ? "active" : ""}" data-set-lang="${l.code}" type="button">
+          <span>${l.flag}</span><span>${l.label}</span>
+        </button>`).join("");
+      grid.querySelectorAll("[data-set-lang]").forEach((b) => {
+        b.addEventListener("click", () => {
+          this.state.lang = b.dataset.setLang;
+          T.setLang(this.state.lang);
+          this._lastFtueKey = null;
+          this.applyTranslations();
+          this.showNextJoke(true);
+          this.renderDrawer();
+          this.evaluateFtue();
+          this.updateHUD();
           this.saveState();
         });
       });
-
-      this.updateMuteBtn();
     },
 
-    updateMuteBtn() {
-      const btn = document.getElementById("btn-mute");
-      btn.setAttribute("aria-pressed", String(this.state.muted));
-      btn.innerHTML = this.state.muted
-        ? `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`
-        : `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`;
-    },
-
-    renderTabs() {
-      document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === this.activeTab));
-      document.getElementById("empire-toolbar").style.display = this.activeTab === "empire" ? "flex" : "none";
-      document.getElementById("empire-header").style.display = this.activeTab === "empire" ? "grid" : "none";
-      document.querySelectorAll("[data-buymode]").forEach((b) => b.classList.toggle("active", Number(b.dataset.buymode) === this.state.buyMode));
-      const scroller = document.getElementById("panel-scroll");
-      if (scroller) scroller.scrollTop = 0;
-      this.renderMissions();
-      this.renderActiveTab();
-    },
-
-    renderMissions() {
-      const T = global.I18N;
-      const { queue, doneCount, visible } = this.getActiveVisibleMissions();
-      const rankReady = doneCount >= queue.length;
-
-      document.getElementById("rank-badge-num").textContent = `${T.t("rank")} ${this.state.rank}`;
-      document.getElementById("rank-prog-text").textContent = `${doneCount}/${queue.length} · +${(this.state.rank - 1) * 5}%`;
-      document.getElementById("rank-prog-fill").style.width = `${(doneCount / queue.length) * 100}%`;
-      const rankBtn = document.getElementById("btn-rank-up");
-      rankBtn.style.display = rankReady ? "inline-flex" : "none";
-      rankBtn.textContent = `▲ ${T.t("rankUp")}`;
-
-      const strip = document.getElementById("mission-strip");
-      strip.style.gridTemplateColumns = rankReady ? "1fr" : `repeat(${Math.max(1, visible.length)}, minmax(0, 1fr))`;
-      const key = `${this.state.rank}|${T.current}|${visible.map((m) => m.id).join(",")}|${rankReady}`;
-      if (this._missionRenderKey === key) {
-        if (!rankReady) this.updateMissionsInPlace(visible);
-        return;
-      }
-      this._missionRenderKey = key;
-
-      if (rankReady) {
-        strip.innerHTML = `<button class="mission-card claimable" style="align-items:center;justify-content:center;text-align:center;" id="rank-banner-card" type="button">
-          <strong>▲ ${T.t("rankReady")}</strong>
-        </button>`;
-        const card = document.getElementById("rank-banner-card");
-        if (card) card.addEventListener("click", () => this.executeRankUp());
-        return;
-      }
-
-      strip.innerHTML = visible.map((m) => `
-          <button class="mission-card" data-claim-mission="${m.id}" type="button">
-            <div class="mission-title">${this.getMissionLabel(m)}</div>
-            <div class="mission-meta">
-              <span class="tabular" data-m-prog="${m.id}"></span>
-              <span data-m-tag="${m.id}"></span>
-            </div>
-            <div class="mini-progress"><i data-m-bar="${m.id}" style="width:0%"></i></div>
-          </button>`).join("");
-      strip.querySelectorAll("[data-claim-mission]").forEach((el) => {
-        el.addEventListener("click", () => this.claimMission(el.dataset.claimMission));
-      });
-      this.updateMissionsInPlace(visible);
-    },
-
-    updateMissionsInPlace(visible) {
-      const T = global.I18N;
-      for (const m of visible) {
-        const cur = this.getMissionProgress(m);
-        const pct = Math.min(100, (cur / m.target) * 100);
-        const ready = cur >= m.target;
-        const progText = m.kind === "collect" ? `${fmtMoney(cur)}/${fmtMoney(m.target)}` : `${Math.min(cur, m.target)}/${m.target}`;
-        const card = document.querySelector(`[data-claim-mission="${m.id}"]`);
-        const progEl = document.querySelector(`[data-m-prog="${m.id}"]`);
-        const tagEl = document.querySelector(`[data-m-tag="${m.id}"]`);
-        const barEl = document.querySelector(`[data-m-bar="${m.id}"]`);
-        if (card) card.classList.toggle("claimable", ready);
-        if (progEl) progEl.textContent = progText;
-        if (tagEl) {
-          tagEl.className = ready ? "mission-claim-tag" : "tabular";
-          tagEl.textContent = ready ? T.t("claim") : `+${m.rewardShards}◆`;
-        }
-        if (barEl) barEl.style.width = pct.toFixed(1) + "%";
-      }
-    },
-
-    renderActiveTab() {
-      const T = global.I18N;
-      const container = document.getElementById("panel-scroll");
-      if (this.activeTab === "empire") {
-        container.innerHTML = TIERS.map((t, i) => {
-          const lv = this.state.levels[i];
-          const stats = this.getTierStats(i);
-          const plan = this.getBuyPlan(i);
-          const canBuy = this.state.cash >= plan.cost;
-          const pendingShards = (this.state.pendingShards && this.state.pendingShards[i]) || 0;
-          const nextM = this.getNextMilestone(lv);
-          const msPct = nextM ? Math.max(0, Math.min(100, ((lv - nextM.prev) / Math.max(1, nextM.target - nextM.prev)) * 100)) : 100;
-          const tagClass = lv === 0 ? "locked" : (stats.auto ? "auto" : "manual");
-          const tagText = lv === 0 ? T.t("statusLocked") : (stats.auto ? T.t("statusAuto") : T.t("statusTap"));
-          const buyLabel = lv === 0 ? T.t("build") : `${T.t("buy")} +${plan.qty}`;
-          const rateText = lv > 0 ? fmtMoney(stats.perSec) + "/s" : "—";
-          const tName = T.tierName(i);
-          const shardPill = pendingShards > 0
-            ? `<button class="shard-claim-pill" data-claim-shard="${i}" type="button" aria-label="Claim +${fmtInt(pendingShards)} Shards">◆ +${fmtInt(pendingShards)}</button>`
-            : "";
-          return `
-            <div class="gen-row ${lv === 0 ? "locked" : ""} ${pendingShards > 0 ? "has-shards" : ""}" data-gen-row="${i}">
-              <div class="gen-info">
-                <button class="gen-trigger ${pendingShards > 0 ? "has-shards" : ""}" data-trigger-gen="${i}" type="button" ${lv === 0 ? "disabled" : ""} aria-label="${tName}">
-                  ${global.AI_ICONS ? global.AI_ICONS.tier(i) : `<span style="font-weight:800;font-size:14px;color:var(--accent-cyan);">${t.icon}</span>`}
-                  <span class="gen-lvl">${lv}</span>
-                </button>
-                <div class="gen-details">
-                  <div class="gen-title-line">
-                    <span class="gen-name">${tName}</span>
-                    <span class="status-tag ${tagClass}">${tagText}</span>
-                    ${shardPill}
-                  </div>
-                  <div class="cycle-bar">
-                    <div class="cycle-fill" data-fill="${i}" style="width:0%"></div>
-                    <div class="cycle-text">
-                      <span data-cycle-rev="${i}">${fmtMoney(stats.perCycle)}</span>
-                      <span data-cycle-sec="${i}">${stats.cycle >= 60 ? fmtDuration(stats.cycle) : stats.cycle.toFixed(1) + "s"}</span>
-                    </div>
-                  </div>
-                  <div class="milestone-line">
-                    <span>${nextM ? `${lv}/${nextM.target} · ${nextM.bonus}` : T.t("maxMilestone")}</span>
-                    <span class="gen-inline-rate tabular">${rateText}</span>
-                  </div>
-                  <div class="ms-track"><div class="ms-fill" style="width:${msPct.toFixed(1)}%"></div></div>
-                </div>
-              </div>
-              <div class="gen-output">
-                <span class="gen-rev tabular" data-gen-rate="${i}">${rateText}</span>
-                <span class="gen-rate">${T.current === "tr" ? "Sv." : "Lv."}${this.state.managers[i] || 0}</span>
-              </div>
-              <button class="btn ${canBuy ? "btn-primary" : "is-disabled"} buy-btn" data-buy-gen="${i}" type="button" aria-disabled="${!canBuy}">
-                <span class="buy-qty">${buyLabel}</span>
-                <span class="buy-cost">${fmtMoney(plan.cost)}</span>
-              </button>
-            </div>`;
-        }).join("");
-
-        this.syncHoldClasses();
-      } else if (this.activeTab === "managers") {
-        const now = Date.now();
-        const freeLeft = Math.max(0, ((this.state.freeCapsuleEnd || 0) - now) / 1000);
-        const adCapLeft = Math.max(0, ((this.state.adCapsuleEnd || 0) - now) / 1000);
-        const filters = ["all", "common", "rare", "epic", "supreme"];
-        const visibleCards = CARDS.filter((c) => this.cardFilter === "all" || c.rarity === this.cardFilter)
-          .sort((a, b) => {
-            const upA = this.canUpgradeCard(a) ? 0 : 1;
-            const upB = this.canUpgradeCard(b) ? 0 : 1;
-            if (upA !== upB) return upA - upB;
-            const lvA = this.getCardState(a.id).lv > 0 ? 0 : 1;
-            const lvB = this.getCardState(b.id).lv > 0 ? 0 : 1;
-            if (lvA !== lvB) return lvA - lvB;
-            return RARITY_META[b.rarity].order - RARITY_META[a.rarity].order;
-          });
-
-        container.innerHTML = `<div class="section-stack">
-          <div class="capsule-bar">
-            <button class="btn ${freeLeft <= 0 ? "btn-primary" : ""}" id="btn-free-capsule" type="button" ${freeLeft > 0 ? "disabled" : ""}>
-              ◆ ${freeLeft <= 0 ? T.t("freeCapReady") : T.t("freeCapCd", { t: fmtDuration(freeLeft) })}
-            </button>
-            <button class="btn btn-ad" id="btn-ad-capsule" type="button" ${adCapLeft > 0 ? "disabled" : ""}>
-              ${adCapLeft <= 0 ? T.t("adCapBtn") : T.t("adCapCd", { t: fmtDuration(adCapLeft) })}
-            </button>
-          </div>
-          <div class="rarity-filters" role="group">
-            ${filters.map((f) => {
-              const lbl = T.t("rarity" + f.charAt(0).toUpperCase() + f.slice(1));
-              return `<button class="rarity-pill ${this.cardFilter === f ? "active" : ""}" data-card-filter="${f}" type="button">${lbl}</button>`;
-            }).join("")}
-          </div>
-          <div class="card-grid">
-            ${visibleCards.map((c) => {
-              const st = this.getCardState(c.id);
-              const owned = st.lv > 0;
-              const disp = this.getCardDisplay(c);
-              const rarLbl = T.t("rarity" + c.rarity.charAt(0).toUpperCase() + c.rarity.slice(1));
-              const { reqCopies, reqShards } = this.getCardUpgradeCost(c);
-              const copyPct = owned ? Math.min(100, (st.copies / Math.max(1, reqCopies)) * 100) : 0;
-              const copiesReady = owned && st.copies >= reqCopies;
-              const canAct = this.canUpgradeCard(c);
-              let btnText = "";
-              if (!owned) {
-                btnText = T.t("cardLocked");
-              } else if (copiesReady) {
-                btnText = `${T.t("upgrade")} ◆${fmtInt(reqShards)}`;
-              } else {
-                btnText = T.t("cardCollect", { cur: st.copies, req: reqCopies });
-              }
-              return `
-                <div class="collect-card rarity-${c.rarity} ${owned ? "" : "locked"} ${canAct && owned ? "ready-upg" : ""}">
-                  <div class="card-head">
-                    <span class="rarity-tag ${c.rarity}">${rarLbl}</span>
-                    <span class="card-lv-badge">${owned ? `${T.current === "tr" ? "Sv." : "Lv."}${st.lv}` : "🔒"}</span>
-                  </div>
-                  <div class="card-mid">
-                    <div class="card-emblem">${global.AI_ICONS ? global.AI_ICONS.card(c) : c.icon}</div>
-                    <div style="min-width:0;">
-                      <div class="card-name">${disp.name}</div>
-                      <div class="card-effect">${disp.effect}</div>
-                    </div>
-                  </div>
-                  <div class="card-quote">“${disp.quote}”</div>
-                  ${owned ? `
-                    <div class="card-copies-wrap">
-                      <div class="card-copies-bar ${copiesReady ? "full" : ""}">
-                        <div class="card-copies-fill" style="width:${copyPct.toFixed(1)}%"></div>
-                        <span class="card-copies-text">${st.copies} / ${reqCopies}${copiesReady ? ` · ${T.t("cardReady")}` : ""}</span>
-                      </div>
-                    </div>` : ""}
-                  <button class="btn ${canAct ? "btn-primary" : ""}" data-card-act="${c.id}" type="button" ${canAct ? "" : "disabled"}>
-                    ${btnText}
-                  </button>
-                </div>`;
-            }).join("")}
-          </div>
-        </div>`;
-
-        const bFree = document.getElementById("btn-free-capsule");
-        const bAdCap = document.getElementById("btn-ad-capsule");
-        if (bFree) bFree.addEventListener("click", () => this.claimFreeCapsule());
-        if (bAdCap) bAdCap.addEventListener("click", () => this.claimAdCapsule());
-        container.querySelectorAll("[data-card-filter]").forEach((b) => {
-          b.addEventListener("click", () => {
-            this.cardFilter = b.dataset.cardFilter;
-            this.renderActiveTab();
-          });
-        });
-        container.querySelectorAll("[data-card-act]").forEach((b) => {
-          b.addEventListener("click", () => this.upgradeOrHireCard(b.dataset.cardAct));
-        });
-      } else if (this.activeTab === "upgrades") {
-        const sorted = [...UPGRADES].sort((a, b) => {
-          const oa = !!this.state.upgrades[a.id], ob = !!this.state.upgrades[b.id];
-          if (oa !== ob) return oa ? 1 : -1;
-          return a.cost - b.cost;
-        });
-        container.innerHTML = `<div class="section-stack">
-          ${sorted.map((u) => {
-            const owned = !!this.state.upgrades[u.id];
-            const affordable = !owned && this.state.cash >= u.cost;
-            const isTr = T.current === "tr";
-            const uName = (isTr && u.nameTr) ? u.nameTr : u.name;
-            const uQuote = (isTr && u.quoteTr) ? u.quoteTr : u.quote;
-            const effectDesc = u.type === "tier"
-              ? `${T.tierName(u.tier)} ×${u.mult}`
-              : (u.type === "speed" ? `ALL ×${u.mult} Speed` : (u.type === "crit" ? `Crit Chance +${Math.round(u.add * 100)}% (4×)` : `ALL ×${u.mult}`));
-            return `
-              <div class="item-card ${owned ? "owned" : ""}">
-                <div>
-                  <div class="item-title">
-                    <span>${uName}</span>
-                    <span class="status-tag ${owned ? "auto" : "manual"}">${owned ? T.t("statusOwned") : T.t("statusAvail")}</span>
-                  </div>
-                  <div class="item-desc">${effectDesc}</div>
-                  ${uQuote ? `<div class="item-quote">“${uQuote}”</div>` : ""}
-                </div>
-                <button class="btn ${affordable ? "btn-primary" : ""}" data-upg="${u.id}" type="button" ${owned || !affordable ? "disabled" : ""}>
-                  ${owned ? T.t("statusOwned") : fmtMoney(u.cost)}
-                </button>
-              </div>`;
-          }).join("")}
-        </div>`;
-        container.querySelectorAll("[data-upg]").forEach((b) => {
-          b.addEventListener("click", () => this.buyUpgrade(b.dataset.upg));
-        });
-      } else if (this.activeTab === "prestige") {
-        const pending = this.getPendingParams();
-        const effPct = this.getAngelEffectivenessPct();
-        const effFrac = effPct / 100;
-        const curMult = (1 + this.state.params * effFrac).toFixed(2);
-        const nextMult = (1 + (this.state.params + pending) * effFrac).toFixed(2);
-        const adNextMult = (1 + (this.state.params + Math.ceil(pending * 1.25)) * effFrac).toFixed(2);
-        const nextModel = T.modelName(this.state.prestigeCount + 1);
-        const crit = this.getCritStats();
-        const nextAng = this.getNextAngelProgress();
-        const gainPct = this.state.params > 0 ? Math.round((pending / this.state.params) * 100) : 100;
-        const tipLine = (pending > 0 && (this.state.params === 0 || pending >= this.state.params * 0.5))
-          ? T.t("angelTipGood", { pct: fmtInt(gainPct) })
-          : T.t("angelTipWait");
-        const isTr = T.current === "tr";
-
-        container.innerHTML = `<div class="section-stack">
-          <div class="prestige-hero">
-            <div>
-              <div class="metric-label">${T.t("prestigeEyebrow")} · ${T.t("angelPerBonus", { pct: effPct })}</div>
-              <h2 style="margin:4px 0 4px 0;font-size:20px;">${T.t("prestigeTitle", { model: nextModel })}</h2>
-              <p style="margin:0;font-size:13px;color:var(--text-secondary);">${tipLine}</p>
-            </div>
-            <div class="angel-banner">
-              <div style="display:flex;justify-content:space-between;font-size:12px;">
-                <span>${T.t("angelNextProgress", { need: fmtMoney(nextAng.nextNeed) })}</span>
-                <strong class="tabular" style="color:var(--accent-primary);">${nextAng.pct.toFixed(0)}%</strong>
-              </div>
-              <div class="angel-next-bar"><div class="angel-next-fill" style="width:${nextAng.pct.toFixed(1)}%"></div></div>
-            </div>
-            <table class="data-table">
-              <thead>
-                <tr><th>${T.t("prestigeMetric")}</th><th class="num">${T.t("prestigeCurr")}</th><th class="num">${T.t("prestigeAfter")}</th></tr>
-              </thead>
-              <tbody>
-                <tr><td>${T.t("angelActive")}</td><td class="num">${fmtInt(this.state.params)}</td><td class="num" style="color:var(--accent-primary);">+${fmtInt(pending)}</td></tr>
-                <tr><td>${T.t("prestigeMult")}</td><td class="num">×${curMult}</td><td class="num" style="color:var(--status-ok);">×${nextMult}</td></tr>
-                <tr><td>${T.t("prestigeAdMult")}</td><td class="num">—</td><td class="num" style="color:var(--accent-cyan);">×${adNextMult}</td></tr>
-                <tr><td>Crit (×${crit.bonus})</td><td class="num">${Math.round(crit.chance * 100)}%</td><td class="num">${Math.round(crit.chance * 100)}%</td></tr>
-              </tbody>
-            </table>
-            <div class="prestige-actions">
-              <button class="btn btn-primary" id="btn-prestige-normal" type="button" ${pending <= 0 ? "disabled" : ""}>
-                ${pending > 0 ? T.t("prestigeBtn", { p: fmtInt(pending) }) : T.t("prestigeNeed", { need: fmtMoney(PRESTIGE_DIVISOR) })}
-              </button>
-              <button class="btn btn-ad" id="btn-prestige-ad" type="button" ${pending <= 0 ? "disabled" : ""}>
-                ${T.t("prestigeAdBtn", { p: fmtInt(Math.ceil(pending * 1.25)) })}
-              </button>
-            </div>
-          </div>
-
-          <div class="angel-section-head">
-            <h3>★ ${T.t("angelUpgTitle")}</h3>
-            <p>${T.t("angelUpgDesc")}</p>
-          </div>
-
-          ${ANGEL_UPGRADES.map((au) => {
-            const owned = !!this.state.angelUpgrades[au.id];
-            const canBuy = !owned && this.state.params >= au.cost;
-            const risky = canBuy && (au.cost / Math.max(1, this.state.params)) > 0.25;
-            const auName = isTr ? au.nameTr : au.name;
-            const auDesc = isTr ? au.descTr : au.desc;
-            return `
-              <div class="item-card ${owned ? "owned" : ""}">
-                <div>
-                  <div class="item-title">
-                    <span>${auName}</span>
-                    ${owned ? `<span class="status-tag auto">${T.t("statusOwned")}</span>` : (risky ? `<span class="angel-warn-tag">⚠ ${T.t("angelWarn")}</span>` : "")}
-                  </div>
-                  <div class="item-desc">${auDesc}</div>
-                </div>
-                <button class="btn ${canBuy ? "btn-primary" : ""}" data-angel-upg="${au.id}" type="button" ${owned || !canBuy ? "disabled" : ""}>
-                  ${owned ? T.t("statusOwned") : T.t("angelSpendBtn", { cost: fmtInt(au.cost) })}
-                </button>
-              </div>`;
-          }).join("")}
-        </div>`;
-        const bNorm = document.getElementById("btn-prestige-normal");
-        const bAd = document.getElementById("btn-prestige-ad");
-        if (bNorm) bNorm.addEventListener("click", () => this.executePrestige(false));
-        if (bAd) bAd.addEventListener("click", () => this.executePrestige(true));
-        container.querySelectorAll("[data-angel-upg]").forEach((b) => {
-          b.addEventListener("click", () => this.buyAngelUpgrade(b.dataset.angelUpg));
-        });
-      }
-    },
-
-    updateHUD() {
-      const T = global.I18N;
-      const now = Date.now();
-      const effPct = this.getAngelEffectivenessPct();
-      document.getElementById("val-cash").textContent = fmtMoney(this.state.cash);
-      document.getElementById("val-rate").textContent = fmtMoney(this.getTotalPerSec()) + "/s";
-      document.getElementById("val-params").textContent = `${fmtInt(this.state.params)} (+${fmtInt(this.state.params * effPct)}%)`;
-
-      const shardPill = document.getElementById("hud-shards");
-      if (shardPill) {
-        shardPill.textContent = `◆ ${fmtInt(this.state.shards)}`;
-        if (this._lastHudShards >= 0 && this.state.shards > this._lastHudShards) {
-          const delta = this.state.shards - this._lastHudShards;
-          this.flashHudShards(delta);
-        }
-        this._lastHudShards = this.state.shards;
-      }
-
-      const qLabel = this.engine.quality.toUpperCase();
-      document.getElementById("hud-fps").textContent = `${this.engine.fps} FPS · ${qLabel}`;
-
-      const boostLeft = Math.max(0, (this.state.adBoostEnd - now) / 1000);
-      document.getElementById("btn-ad-2x").textContent = boostLeft > 0 ? T.t("ad2xActive", { t: fmtDuration(boostLeft) }) : T.t("ad2x");
-
-      const warpLeft = Math.max(0, (this.state.timeWarpCdEnd - now) / 1000);
-      const bWarp = document.getElementById("btn-ad-warp");
-      bWarp.disabled = warpLeft > 0;
-      bWarp.textContent = warpLeft > 0 ? T.t("adWarpCd", { t: fmtDuration(warpLeft) }) : T.t("adWarp");
-
-      const freeCapReady = (this.state.freeCapsuleEnd || 0) <= now ? 1 : 0;
-      const readyCards = CARDS.filter((c) => this.canUpgradeCard(c)).length + freeCapReady;
-      const affordableUpgs = UPGRADES.filter((u) => !this.state.upgrades[u.id] && this.state.cash >= u.cost).length;
-      const pendingP = this.getPendingParams();
-      const affordableAngelUpgs = ANGEL_UPGRADES.filter((au) => !this.state.angelUpgrades[au.id] && this.state.params >= au.cost).length;
-
-      this.setBadge("badge-managers", readyCards);
-      this.setBadge("badge-upgrades", affordableUpgs);
-      this.setBadge("badge-prestige", (pendingP >= 5 || affordableAngelUpgs > 0) ? "!" : 0);
-
-      this.renderMissions();
-    },
-
-    setBadge(id, val) {
-      const el = document.getElementById(id);
-      if (!el) return;
-      if (val && val !== 0) {
-        el.style.display = "inline-flex";
-        el.textContent = String(val);
-      } else {
-        el.style.display = "none";
-      }
-    },
-
-    updateLiveRows() {
-      const T = global.I18N;
-      if (this.activeTab === "empire") {
-        const oc = this.state.overclockEnd > Date.now();
-        for (let i = 0; i < TIERS.length; i++) {
-          const fill = document.querySelector(`[data-fill="${i}"]`);
-          if (fill) {
-            const stats = this.getTierStats(i);
-            const pct = stats.auto && stats.cycle < 0.25 ? 100 : Math.min(100, this.state.progress[i] * 100);
-            fill.style.width = pct.toFixed(1) + "%";
-            fill.classList.toggle("overclock", oc);
-          }
-          const btn = document.querySelector(`[data-buy-gen="${i}"]`);
-          if (btn) {
-            const plan = this.getBuyPlan(i);
-            const canBuy = this.state.cash >= plan.cost;
-            btn.classList.toggle("btn-primary", canBuy);
-            btn.classList.toggle("is-disabled", !canBuy);
-            btn.setAttribute("aria-disabled", String(!canBuy));
-            const qtyEl = btn.querySelector(".buy-qty");
-            const costEl = btn.querySelector(".buy-cost");
-            if (qtyEl) qtyEl.textContent = this.state.levels[i] === 0 ? T.t("build") : `${T.t("buy")} +${plan.qty}`;
-            if (costEl) costEl.textContent = fmtMoney(plan.cost);
-          }
-        }
-      } else if (this.activeTab === "managers") {
-        const freeBtn = document.getElementById("btn-free-capsule");
-        if (freeBtn) {
-          const left = Math.max(0, ((this.state.freeCapsuleEnd || 0) - Date.now()) / 1000);
-          freeBtn.disabled = left > 0;
-          freeBtn.classList.toggle("btn-primary", left <= 0);
-          freeBtn.textContent = `◆ ${left <= 0 ? T.t("freeCapReady") : T.t("freeCapCd", { t: fmtDuration(left) })}`;
-        }
-        const adCapBtn = document.getElementById("btn-ad-capsule");
-        if (adCapBtn) {
-          const adLeft = Math.max(0, ((this.state.adCapsuleEnd || 0) - Date.now()) / 1000);
-          adCapBtn.disabled = adLeft > 0;
-          adCapBtn.textContent = adLeft <= 0 ? T.t("adCapBtn") : T.t("adCapCd", { t: fmtDuration(adLeft) });
-        }
-        CARDS.forEach((c) => {
-          const b = document.querySelector(`[data-card-act="${c.id}"]`);
-          if (!b) return;
-          const ok = this.canUpgradeCard(c);
-          b.disabled = !ok;
-          b.classList.toggle("btn-primary", ok);
-        });
-      } else if (this.activeTab === "upgrades") {
-        UPGRADES.forEach((u) => {
-          const b = document.querySelector(`[data-upg="${u.id}"]`);
-          if (!b || this.state.upgrades[u.id]) return;
-          const ok = this.state.cash >= u.cost;
-          b.disabled = !ok;
-          b.classList.toggle("btn-primary", ok);
-        });
-      }
-
-      const modalFps = document.getElementById("settings-fps");
-      if (modalFps && document.getElementById("modal-settings").classList.contains("open")) {
-        modalFps.textContent = `${this.engine.fps} FPS`;
-      }
-    },
-
-    /* ==================== 2D LoL VFX ==================== */
-    spawnPop(clientX, clientY, text, big) {
-      const layer = document.getElementById("vfx-layer");
-      const rect = layer.getBoundingClientRect();
-      const x = Math.max(40, Math.min(rect.width - 40, clientX - rect.left));
-      const y = Math.max(30, Math.min(rect.height - 30, clientY - rect.top));
-      if (layer.childElementCount > 14) layer.firstElementChild.remove();
-
-      const ring = document.createElement("div");
-      ring.className = "vfx-ring" + (big ? " major" : "");
-      ring.style.left = x + "px";
-      ring.style.top = y + "px";
-      layer.appendChild(ring);
-      setTimeout(() => ring.remove(), big ? 640 : 440);
-
-      const pop = document.createElement("div");
-      pop.className = "float-pop" + (big ? " big" : "");
-      pop.textContent = text;
-      pop.style.left = x + "px";
-      pop.style.top = y + "px";
-      layer.appendChild(pop);
-      setTimeout(() => pop.remove(), 760);
-    },
-
-    spawnStageCenterPop(text, big) {
-      const rect = document.getElementById("stage-pane").getBoundingClientRect();
-      this.spawnPop(rect.left + rect.width * 0.5, rect.top + rect.height * 0.42, text, big);
-    },
-
-    showToast(msg) {
-      const el = document.getElementById("toast");
-      el.textContent = msg;
-      el.classList.add("show");
-      clearTimeout(this.toastTimer);
-      this.toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
-    },
-
-    /* ==================== Modals ==================== */
-    openSettingsModal() {
-      this.renderGraphicsReport();
-      this.renderLanguageGrid();
-      document.getElementById("modal-settings").classList.add("open");
-    },
-
-    closeModal(id) {
-      document.getElementById(id).classList.remove("open");
-    },
-
-    renderGraphicsReport() {
-      const q = this.engine.quality;
-      document.querySelectorAll("[data-quality]").forEach((b) => {
-        b.classList.toggle("btn-primary", b.dataset.quality === q);
-      });
-      document.getElementById("settings-fps").textContent = `${this.engine.fps} FPS`;
-      document.getElementById("settings-sdk").textContent = global.PortalSDK.provider.toUpperCase();
-      const tbody = document.getElementById("gfx-report-body");
-      tbody.innerHTML = this.engine.getEffectReport().map((row) => `
-        <tr>
-          <td><strong>${row.name}</strong><div style="font-size:12px;color:var(--text-muted);">${row.detail}</div></td>
-          <td class="num"><span class="status-tag ${row.status.startsWith("Active") ? "auto" : "manual"}">${row.status}</span></td>
-        </tr>`).join("");
-    },
-
-    runSimulatedAd(label) {
-      return new Promise((resolve) => {
-        const modal = document.getElementById("modal-ad");
-        const title = document.getElementById("ad-reward-label");
-        const bar = document.getElementById("ad-sim-bar");
-        const timerEl = document.getElementById("ad-sim-timer");
-        title.textContent = label;
-        bar.style.width = "0%";
-        modal.classList.add("open");
-
-        const totalMs = 2600;
-        const start = performance.now();
-        const step = (now) => {
-          const p = Math.min(1, (now - start) / totalMs);
-          bar.style.width = (p * 100).toFixed(1) + "%";
-          timerEl.textContent = global.I18N.t("adRemain", { s: Math.max(0, Math.ceil((1 - p) * 3)) });
-          if (p < 1) requestAnimationFrame(step);
-          else {
-            modal.classList.remove("open");
-            resolve(true);
-          }
-        };
-        requestAnimationFrame(step);
-      });
+    updateMuteIcon() {
+      document.getElementById("btn-mute").innerHTML = this.state.muted ? "🔇" : "🔊";
     },
 
     checkOfflineEarnings() {
-      const elapsedSec = Math.min(8 * 3600, (Date.now() - (this.state.lastSaved || Date.now())) / 1000);
-      const rate = this.getTotalPerSec();
-      if (elapsedSec < 25 || rate <= 0) return;
-      const earned = rate * elapsedSec * 0.7;
+      const elapsed = Math.min(4 * 3600, Math.max(0, (Date.now() - (this.state.lastSaved || Date.now())) / 1000));
+      const rate = this.getAutoRate();
+      if (elapsed < 45 || rate <= 0) return;
+      const earned = rate * elapsed * 0.65;
       if (earned < 5) return;
-
-      document.getElementById("off-desc").textContent = global.I18N.t("offDesc", { t: fmtDuration(elapsedSec) });
-      document.getElementById("offline-amount").textContent = fmtMoney(earned);
-      document.getElementById("btn-offline-2x").textContent = global.I18N.t("offAdBtn", { cash: fmtMoney(earned * 2) });
+      const T = global.I18N;
+      document.getElementById("offline-modal-title").textContent = T.t("offlineTitle");
+      document.getElementById("offline-sub").textContent = T.t("offlineSub", { time: fmtTime(elapsed) });
+      document.getElementById("offline-cash-val").textContent = `+${fmtMoney(earned)}`;
       const modal = document.getElementById("modal-offline");
       modal.classList.add("open");
-
-      document.getElementById("btn-offline-1x").onclick = () => {
-        this.addCash(earned);
-        modal.classList.remove("open");
-        this.updateHUD();
-        this.saveState();
-      };
-      document.getElementById("btn-offline-2x").onclick = async () => {
-        modal.classList.remove("open");
-        const ok = await global.PortalSDK.showRewardedAd(`2× Offline (${fmtMoney(earned * 2)})`);
-        this.addCash(ok ? earned * 2 : earned);
-        this.updateHUD();
-        this.saveState();
+      document.getElementById("btn-offline-claim").onclick = () => { this.addCash(earned); modal.classList.remove("open"); this.updateHUD(); };
+      document.getElementById("btn-offline-ad").onclick = async () => {
+        if (await global.PortalSDK.showRewardedAd("Offline 2x")) { this.addCash(earned * 2); modal.classList.remove("open"); this.updateHUD(); }
       };
     },
 
     saveState() {
-      this.state.lastSaved = Date.now();
-      global.PortalSDK.safeSave(SAVE_KEY, this.state);
+      try {
+        this.state.lastSaved = Date.now();
+        localStorage.setItem(SAVE_KEY, JSON.stringify(this.state));
+      } catch (_) {}
     },
 
     loadState() {
-      const saved = global.PortalSDK.safeLoad(SAVE_KEY);
-      if (saved && typeof saved === "object") {
-        this.state = Object.assign(createDefaultState(), saved);
-        while (this.state.levels.length < TIERS.length) this.state.levels.push(0);
-        while (this.state.progress.length < TIERS.length) this.state.progress.push(0);
-        while (this.state.running.length < TIERS.length) this.state.running.push(false);
-        while (this.state.managers.length < TIERS.length) this.state.managers.push(0);
-        if (!Array.isArray(this.state.pendingShards)) this.state.pendingShards = [];
-        while (this.state.pendingShards.length < TIERS.length) this.state.pendingShards.push(0);
-        if (!this.state.cards || typeof this.state.cards !== "object") this.state.cards = {};
-        if (!this.state.angelUpgrades || typeof this.state.angelUpgrades !== "object") this.state.angelUpgrades = {};
-        if (typeof this.state.angelsSpent !== "number") this.state.angelsSpent = 0;
-        if (typeof this.state.freeCapsuleEnd !== "number") this.state.freeCapsuleEnd = 0;
-        if (typeof this.state.adCapsuleEnd !== "number") this.state.adCapsuleEnd = 0;
-        if (!this.state.seenTips) this.state.seenTips = {};
-        if (this.state.prestigeCount > 0 && saved.guideSuppressed === undefined) {
-          this.state.guideSuppressed = true;
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        if (saved && typeof saved === "object") {
+          this.state = { ...createDefaultState(), ...saved };
+          if (!Array.isArray(this.state.levels)) this.state.levels = [1,0,0,0,0,0,0,0,0,0];
+          if (!Array.isArray(this.state.managers)) this.state.managers = new Array(10).fill(0);
+          if (!Array.isArray(this.state.progress)) this.state.progress = new Array(10).fill(0);
+          if (typeof this.state.cultists !== "number") this.state.cultists = 0;
+          if (typeof this.state.cultistsRecruited !== "number") this.state.cultistsRecruited = 0;
+          if (typeof this.state.sacrificedTotal !== "number") this.state.sacrificedTotal = 0;
+          if (saved.ftueStep && !["tap_vibe","buy_station","recruit_cultist","assign_mgr","sacrifice_altar"].includes(saved.ftueStep)) {
+            this.state.ftueDone = this.state.prestigeCount > 0 || this.state.levels[1] > 0;
+            this.state.ftueStep = this.state.ftueDone ? null : "tap_vibe";
+          }
         }
-        if (saved.ftueDone === undefined) {
-          const veteran = this.state.prestigeCount > 0 || this.state.rank >= 2 || this.state.guideSuppressed;
-          this.state.ftueDone = !!veteran;
-          this.state.ftueStep = veteran ? null : "tap_laptop";
-        }
-      }
+      } catch (_) {}
     }
   };
 

@@ -1030,6 +1030,156 @@
     }
   };
 
+  const CULT_EXTRAS = {
+    tr: {
+      cultSub: "Garajdan Veri Merkezine",
+      cultists: "Müritler",
+      cores: "Çekirdek",
+      dockStations: "İstasyonlar",
+      dockCultists: "Müritler",
+      dockAltar: "Feda Et",
+      dockBoosts: "Güçlendir",
+      vibeBtnTitle: "VIBE CODE",
+      vibeBtnSub: "+{amt} · Garaj Laptopu",
+      droneAlertShort: "YATIRIMCI DRONE!",
+      droneAdCultBtn: "▶ 3× YATIRIM + 2 MÜRİT",
+      droneFreeCultBtn: "Nakit Al ({cash})",
+      offlineTitle: "Müritler Çalışmaya Devam Etti",
+      offlineSub: "{time} boyunca yoktun. Otonom veri merkezin kazandırmaya devam etti!",
+      stationAuto: "OTOMATİK",
+      stationManual: "MANUEL",
+      stationLocked: "KİLİTLİ",
+      stationUnlock: "AÇ",
+      stationUpgrade: "GELİŞTİR",
+      recruitTitle: "Prompt Müriti Çağır",
+      recruitDesc: "Her mürit tüm istasyonlara +10% hız verir. Müritleri istasyonlara menajer olarak ata veya Sunakta feda et!",
+      recruitBtn: "MÜRİT ÇAĞIR (+1)",
+      mgrSectionTitle: "İstasyon Menajerleri",
+      mgrAssigned: "MÜRİT ÇALIŞIYOR",
+      mgrAssignBtn: "MÜRİT ATA",
+      mgrNeedCultist: "Mürit Lazım",
+      mgrNeedStation: "Önce İstasyonu Aç",
+      altarTitle: "Nöral Sunak & Feda Ritüeli",
+      altarDesc: "Fazla müritleri Büyük AI Çekirdeğine feda et! Her feda kalıcı +25% Kâr ve +1 Nöral Çekirdek kazandırır.",
+      altarSacrificeBtn: "🔥 {n} MÜRİT FEDA ET (+{cores} 🔮)",
+      altarNeedCultist: "Feda için en az 1 mürit çağır",
+      altarBonusStat: "Ritüel Bonusu: ×{mult} · Toplam Feda: {count}",
+      altarPerksTitle: "Tarikat Nimetleri (Çekirdekle Aç)",
+      altarGrandTitle: "Büyük Veri Merkezi Yükselişi",
+      altarGrandDesc: "Tüm istasyonları sıfırla, tüm Nöral Çekirdeklerini topla (+{gain} 🔮)! Mürit Nimetlerin kalır.",
+      altarGrandBtn: "🌌 BÜYÜK RİTÜEL (+{gain} 🔮)",
+      altarGrandNeed: "En az {need} toplam kazanç gerek",
+      boostsAdTitle: "Hızlı Güçlendirmeler",
+      boostsResTitle: "Ar-Ge Yükseltmeleri",
+      ownedTag: "ALINDI",
+      objComplete: "TOPLA!",
+      ftueSkip: "Geç",
+      ftueStep: "{n}/{total}",
+      ftueDoneToast: "Harika! Veri merkezi tarikatın artık kendi kendine büyüyor!",
+      cultFtue: {
+        tap_vibe: { title: "1. Garajda Vibecoding!", body: "Aşağıdaki VIBE CODE butonuna (veya 3D laptopa) dokun. Karakterin çalışsın, patron çalıştığını sansın!" },
+        buy_station: { title: "2. İstasyonu Geliştir", body: "İstasyonlar çekmecesini aç ve Garaj Laptopunu geliştir veya GPU Maden Rig'i aç." },
+        recruit_cultist: { title: "3. Prompt Müriti Çağır", body: "Müritler sekmesini aç ve ilk Prompt Müritini çağır." },
+        assign_mgr: { title: "4. Otomatize Et!", body: "Müritini Garaj Laptopuna menajer olarak ata — artık sen bakmasan da çalışacak!" },
+        sacrifice_altar: { title: "5. Sunakta Feda Et!", body: "Feda Et sekmesinden bir müriti Nöral Çekirdeğe feda et ve kalıcı güç kazan!" }
+      },
+      playerBubbles: [
+        "Vibecoding yapıyoruz, çalışıyor sanıyorlar 😎",
+        "Arkadan dizi izliyorum ama patron görmez inşallah 🍿",
+        "Ctrl+C Ctrl+V = Senior Developer 💻",
+        "localhost'ta çalışıyordu valla 🤷",
+        "Alt+Tab refleksim F1 pilotu gibi ⚡",
+        "AI'a sordum, 'sen daha iyi bilirsin' dedi 🤖",
+        "Kahve bitti, GPU sıcağıyla ısınıyorum ☕",
+        "Kod bozuldu ama dokunmuyorum, çalışıyor 🔥",
+        "Toplantıda 'ekranım dondu' taktiği devrede 🎥",
+        "Prompt yazdım, maaşım yatıyor 💸"
+      ],
+      workerBubbles: [
+        "Patron bakmıyorken Reddit'teyim 👀",
+        "Maaşı token ile ödüyorlar 🪙",
+        "GPU fanı saçımı kurutuyor 💨",
+        "Prompt yazdım, gerisini AI halletsin 🤖",
+        "Bug değil, gizli özellik bu ✨",
+        "Gece 3'te prod'a çıktım, dua edin 🙏",
+        "Büyük Nöral Çekirdeğe adanmış durumdayım 🔮",
+        "Klima bozuk, kasa kapağını açtım ❄️"
+      ]
+    },
+    en: {
+      cultSub: "From Garage to Data Center",
+      cultists: "Cultists",
+      cores: "Cores",
+      dockStations: "Stations",
+      dockCultists: "Cultists",
+      dockAltar: "Sacrifice",
+      dockBoosts: "Boosts",
+      vibeBtnTitle: "VIBE CODE",
+      vibeBtnSub: "+{amt} · Garage Laptop",
+      droneAlertShort: "INVESTOR DRONE!",
+      droneAdCultBtn: "▶ 3× CASH + 2 CULTISTS",
+      droneFreeCultBtn: "Grab Cash ({cash})",
+      offlineTitle: "Cultists Kept Grinding",
+      offlineSub: "While away for {time}, your autonomous data center kept generating cash!",
+      stationAuto: "AUTO",
+      stationManual: "TAP",
+      stationLocked: "LOCKED",
+      stationUnlock: "BUILD",
+      stationUpgrade: "UPGRADE",
+      recruitTitle: "Recruit Prompt Cultist",
+      recruitDesc: "Each cultist boosts all stations +10% speed. Assign them as station managers or sacrifice them at the Altar!",
+      recruitBtn: "RECRUIT (+1)",
+      mgrSectionTitle: "Station Managers",
+      mgrAssigned: "CULTIST WORKING",
+      mgrAssignBtn: "ASSIGN",
+      mgrNeedCultist: "Need Cultist",
+      mgrNeedStation: "Build Station First",
+      altarTitle: "Neural Altar & Sacrifice",
+      altarDesc: "Sacrifice excess cultists to the AI Core! Each sacrifice grants permanent +25% Profit and +1 Neural Core.",
+      altarSacrificeBtn: "🔥 SACRIFICE {n} CULTIST (+{cores} 🔮)",
+      altarNeedCultist: "Recruit at least 1 cultist to sacrifice",
+      altarBonusStat: "Ritual Bonus: ×{mult} · Total Sacrificed: {count}",
+      altarPerksTitle: "Dark-Tech Altar Perks",
+      altarGrandTitle: "Grand Singularity Ascension",
+      altarGrandDesc: "Reset stations & cash to harvest +{gain} 🔮 Neural Cores! Altar Perks stay forever.",
+      altarGrandBtn: "🌌 GRAND RITUAL (+{gain} 🔮)",
+      altarGrandNeed: "Earn {need} lifetime cash to unlock",
+      boostsAdTitle: "Quick Boosts",
+      boostsResTitle: "R&D Upgrades",
+      ownedTag: "OWNED",
+      objComplete: "CLAIM!",
+      ftueSkip: "Skip",
+      ftueStep: "{n}/{total}",
+      ftueDoneToast: "Awesome! Your AI Data Center cult is now unstoppable!",
+      cultFtue: {
+        tap_vibe: { title: "1. Vibecode in the Garage!", body: "Tap VIBE CODE below (or click the 3D laptop) to make your dev type furiously while slacking off!" },
+        buy_station: { title: "2. Upgrade Your Setup", body: "Open Stations and upgrade your Garage Laptop or unlock the GPU Mining Rig." },
+        recruit_cultist: { title: "3. Recruit a Prompt Cultist", body: "Open the Cultists drawer and recruit your first Prompt Cultist." },
+        assign_mgr: { title: "4. Automate It!", body: "Assign a Cultist to your Garage Laptop so a 3D worker runs it automatically!" },
+        sacrifice_altar: { title: "5. Sacrifice at the Altar!", body: "Open Sacrifice and offer a cultist to the AI Core for permanent power!" }
+      },
+      playerBubbles: [
+        "Vibecoding... they think I'm working 😎",
+        "Watching a show behind VS Code, hope boss doesn't see 🍿",
+        "Ctrl+C Ctrl+V = Senior Developer 💻",
+        "It worked on localhost, I swear 🤷",
+        "My Alt+Tab reflex is faster than light ⚡",
+        "Asked AI, it said 'you know better' 🤖",
+        "Out of coffee, warming up by the GPU ☕",
+        "Don't touch it, it somehow compiles 🔥"
+      ],
+      workerBubbles: [
+        "Browsing Reddit while boss isn't looking 👀",
+        "Getting paid in API tokens 🪙",
+        "GPU fan is my hair dryer 💨",
+        "Wrote one prompt, AI does the rest 🤖",
+        "Not a bug, undocumented feature ✨",
+        "Deployed to prod at 3 AM, pray for me 🙏",
+        "Devoted to the Great Neural Core 🔮"
+      ]
+    }
+  };
+
   const I18N = {
     languages: LANGUAGES,
     current: "tr",
@@ -1044,7 +1194,11 @@
     getPack() { return DICT[this.current] || DICT.en; },
     t(key, vars) {
       const pack = this.getPack();
-      let str = pack[key] !== undefined ? pack[key] : (DICT.en[key] !== undefined ? DICT.en[key] : key);
+      const cPack = CULT_EXTRAS[this.current] || CULT_EXTRAS.en;
+      let str = cPack[key] !== undefined ? cPack[key]
+        : (pack[key] !== undefined ? pack[key]
+        : (CULT_EXTRAS.en[key] !== undefined ? CULT_EXTRAS.en[key]
+        : (DICT.en[key] !== undefined ? DICT.en[key] : key)));
       if (vars && typeof str === "string") {
         Object.keys(vars).forEach((k) => {
           str = str.replace(new RegExp("\\{" + k + "\\}", "g"), String(vars[k]));
@@ -1057,8 +1211,16 @@
       return p[id] || DICT.en.tips[id];
     },
     ftueStep(id) {
-      const p = this.getPack().ftue || DICT.en.ftue;
-      return p[id] || DICT.en.ftue[id];
+      const p = (CULT_EXTRAS[this.current] && CULT_EXTRAS[this.current].cultFtue) || CULT_EXTRAS.en.cultFtue;
+      return p[id] || CULT_EXTRAS.en.cultFtue[id];
+    },
+    playerBubble() {
+      const list = (CULT_EXTRAS[this.current] && CULT_EXTRAS[this.current].playerBubbles) || CULT_EXTRAS.en.playerBubbles;
+      return list[Math.floor(Math.random() * list.length)];
+    },
+    workerBubble() {
+      const list = (CULT_EXTRAS[this.current] && CULT_EXTRAS[this.current].workerBubbles) || CULT_EXTRAS.en.workerBubbles;
+      return list[Math.floor(Math.random() * list.length)];
     },
     tierName(i) { return (this.getPack().tiers || DICT.en.tiers)[i] || `Tier ${i + 1}`; },
     mgrInfo(i) { return (this.getPack().mgrs || DICT.en.mgrs)[i] || { name: `Manager ${i + 1}`, quote: "" }; },

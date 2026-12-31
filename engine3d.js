@@ -782,33 +782,43 @@
       this._lastTs = 0;
       this.time = 0;
 
-      // Camera spherical orbit
-      this.yaw = 0.65;
-      this.targetYaw = 0.65;
-      this.pitch = 0.46;
-      this.dist = 13.8;
-      this.targetDist = 13.8;
-      this.autoOrbit = true;
-      this.camTarget = [0, 1.15, 0];
+      // Camera spherical orbit (diorama framing: Garage Laptop in foreground)
+      this.yaw = 0.34;
+      this.targetYaw = 0.34;
+      this.pitch = 0.48;
+      this.dist = 13.0;
+      this.targetDist = 13.0;
+      this.autoOrbit = false;
+      this.camTarget = [0, 0.72, 0.9];
       this.shake = 0;
 
       // Game visual state (10 tiers)
       this.tierLevels = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      this.tierManagers = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
       this.overclock = false;
       this.prestigeTier = 0;
       this.droneActive = false;
       this.dronePos = [0, 3.2, 0];
       this.droneScreen = { x: -100, y: -100, visible: false };
+      this.playerWorkTimer = 0;
+      this.sacrificeBeamTimer = 0;
+      this.playerHeadPos = [0, 1.65, 4.75];
+      this.playerScreen = { x: -100, y: -100, visible: false };
+      this.workerHeadPos = new Array(10).fill(null);
+      this.workerScreens = Array.from({ length: 10 }, () => ({ x: -100, y: -100, visible: false }));
 
-      // Shockwave pulses (LoL VFX)
+      // Shockwave pulses
       this.vfxRings = [];
       this.floorPulse = [0, 0, 0, 0]; // x, radius, z, strength
 
-      // Precomputed radial positions for Tiers 0..8 (Tier 9 = Dyson Matrioshka overhead)
-      this.padPositions = [];
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * Math.PI * 2 - Math.PI * 0.5;
-        const r = 4.75;
+      // Pad 0 = Foreground Garage Laptop; Pads 1..8 = Horseshoe Data Center around Central Altar
+      this.padPositions = [
+        [0, 0, 4.65, Math.PI * 0.5]
+      ];
+      for (let i = 1; i < 9; i++) {
+        const frac = (i - 1) / 7;
+        const a = Math.PI * 0.88 + frac * Math.PI * 1.24; // arc behind & sides of altar
+        const r = 4.95;
         this.padPositions.push([Math.cos(a) * r, 0, Math.sin(a) * r, a]);
       }
 
@@ -1084,7 +1094,6 @@
         x = this.padPositions[tierIndex][0];
         z = this.padPositions[tierIndex][2];
       }
-      // Clutter cap (LoL VFX principle: keep scene readable)
       if (this.vfxRings.length > 5) this.vfxRings.shift();
       this.vfxRings.push({
         x, z,
@@ -1096,17 +1105,68 @@
       this.floorPulse = [x, 0.2, z, major ? 1.0 : 0.5];
       if (major) {
         this.shake = Math.min(0.22, this.shake + 0.14);
-        if (tierIndex >= 0 && tierIndex < 9) {
-          this.targetYaw = Math.atan2(x, z) + 0.35;
-        }
       }
+    }
+
+    triggerPlayerWork() {
+      this.playerWorkTimer = 0.6;
+      this.triggerVFX(0, false);
+    }
+
+    triggerSacrifice() {
+      this.sacrificeBeamTimer = 1.65;
+      this.shake = Math.min(0.28, this.shake + 0.2);
+      this.triggerVFX(-1, true);
     }
 
     updateState(state) {
       this.tierLevels = state.levels;
+      this.tierManagers = state.managers || this.tierManagers;
       this.overclock = state.overclock;
       this.prestigeTier = state.prestigeTier;
       this.droneActive = state.droneActive;
+    }
+
+    drawCharacter(push, x, y, z, rotY, t, working, isPlayer, phase) {
+      const p = phase || 0;
+      const bounce = working ? Math.abs(Math.sin(t * 16 + p)) * 0.08 : Math.sin(t * 2.2 + p) * 0.025;
+      const typeL = working ? Math.sin(t * 28 + p) * 0.45 : Math.sin(t * 2.2 + p) * 0.06;
+      const typeR = working ? Math.cos(t * 28 + p) * 0.45 : -Math.sin(t * 2.2 + p) * 0.06;
+
+      // Hoodie / Cultist Robe body
+      const bodyCol = isPlayer ? [0.14, 0.34, 0.56] : [0.34, 0.14, 0.48];
+      const trimEmissive = isPlayer
+        ? (working ? [0.15, 0.72, 0.95] : [0.04, 0.22, 0.32])
+        : (working ? [0.75, 0.28, 0.95] : [0.22, 0.08, 0.32]);
+      push(this.meshes.cyl, [x, y + 0.38 + bounce, z], [0, rotY, 0], [0.42, 0.56, 0.36],
+        bodyCol, [0, 0, 0], 0.18, 0.65, 0, 0);
+
+      // Head
+      const hy = y + 0.84 + bounce;
+      push(this.meshes.sphere, [x, hy, z], [working ? Math.sin(t * 14 + p) * 0.1 : 0, rotY, 0], [0.34, 0.34, 0.34],
+        [0.86, 0.72, 0.6], [0, 0, 0], 0.05, 0.55, 0, 0);
+
+      // Glowing VR / Dev Visor facing forward (+Z in local rotY)
+      const vx = x + Math.sin(rotY) * 0.14;
+      const vz = z + Math.cos(rotY) * 0.14;
+      push(this.meshes.box, [vx, hy + 0.02, vz], [0, rotY, 0], [0.28, 0.1, 0.12],
+        [0.08, 0.1, 0.14], trimEmissive, 0.85, 0.15, 0, 0);
+
+      // Hood / Headphones crown for cultists
+      if (!isPlayer) {
+        push(this.meshes.cone, [x, hy + 0.2, z], [0, rotY, 0], [0.36, 0.28, 0.36],
+          [0.26, 0.1, 0.38], [0, 0, 0], 0.15, 0.7, 0, 0);
+      }
+
+      // Left & Right typing arms
+      for (let s = -1; s <= 1; s += 2) {
+        const armAngle = s < 0 ? typeL : typeR;
+        const ax = x + Math.cos(rotY) * s * 0.25 + Math.sin(rotY) * 0.14;
+        const az = z - Math.sin(rotY) * s * 0.25 + Math.cos(rotY) * 0.14;
+        push(this.meshes.box, [ax, y + 0.46 + bounce + armAngle * 0.1, az], [0.65 + armAngle, rotY, 0], [0.11, 0.34, 0.11],
+          bodyCol, [0, 0, 0], 0.15, 0.65, 0, 0);
+      }
+      return [x, hy + 0.45, z];
     }
 
     /* Assemble all 3D draw items for current frame */
@@ -1131,8 +1191,8 @@
       // 1. Main Facility Floor
       push(this.meshes.disc, [0, 0, 0], [0, 0, 0], [26, 1, 26], [0.11, 0.14, 0.19], [0, 0, 0], 0.28, 0.42, 1, 0);
 
-      // 2. Central Immersion Cooling Pool (Water Caustics + Planar Reflection)
-      push(this.meshes.disc, [0, 0.025, 0], [0, 0, 0], [2.25, 1, 2.25], [0.04, 0.22, 0.3], [0, 0, 0], 0.15, 0.06, 2, 0);
+      // 2. Central Immersion Cooling Pool & Sacrifice Altar
+      push(this.meshes.disc, [0, 0.025, 0], [0, 0, 0], [2.25, 1, 2.25], [0.06, 0.18, 0.28], [0, 0, 0], 0.15, 0.06, 2, 0);
       push(this.meshes.torus, [0, 0.06, 0], [0, 0, 0], [4.55, 0.9, 4.55], [0.28, 0.33, 0.4], [0, 0, 0], 0.85, 0.26, 0, 0);
 
       // 3. Central AI Singularity Pedestal & Levitating Core
@@ -1140,36 +1200,58 @@
       const activeCount = this.tierLevels.reduce((acc, lv) => acc + (lv > 0 ? 1 : 0), 0);
       const coreScale = 0.68 + activeCount * 0.055 + Math.min(this.prestigeTier, 5) * 0.04;
       const coreY = 1.75 + Math.sin(t * 2.1) * 0.14;
-      const coreCol = this.overclock ? [1.65, 1.05, 0.25] : [0.22, 1.05, 1.35];
+      const sacrificing = this.sacrificeBeamTimer > 0;
+      const coreCol = sacrificing ? [1.75, 0.45, 1.95] : (this.overclock ? [1.65, 1.05, 0.25] : [0.22, 1.05, 1.35]);
       push(this.meshes.sphere, [0, coreY, 0], [t * 0.4, t * 0.7, 0], [coreScale, coreScale, coreScale],
         [0.12, 0.55, 0.72], coreCol, 0.2, 0.15, 4, 0.85);
       push(this.meshes.thinRing, [0, coreY, 0], [0.6 + t * 0.8 * oc, t * 0.6 * oc, 0.3], [coreScale * 2.15, coreScale * 2.15, coreScale * 2.15],
-        [0.85, 0.68, 0.32], [0.95, 0.65, 0.16], 0.9, 0.2, 0, 0);
+        [0.85, 0.68, 0.32], sacrificing ? [1.65, 0.5, 1.9] : [0.95, 0.65, 0.16], 0.9, 0.2, 0, 0);
+      if (sacrificing) {
+        const beamH = 7.5;
+        const beamR = 0.35 + Math.sin(t * 24) * 0.1;
+        push(this.meshes.cyl, [0, beamH * 0.5, 0], [0, t * 4, 0], [beamR, beamH, beamR],
+          [0.85, 0.45, 1.0], [1.9, 0.7, 2.2], 0.1, 0.1, 4, 1.2);
+      }
       if (activeCount >= 3) {
         push(this.meshes.thinRing, [0, coreY, 0], [-0.5 - t * 0.65 * oc, -t * 0.9 * oc, 0.9], [coreScale * 2.65, coreScale * 2.65, coreScale * 2.65],
           [0.35, 0.85, 0.98], [0.16, 0.75, 0.95], 0.88, 0.22, 0, 0);
       }
 
-      // 4. Radial Machine Pads (Tiers 0..8)
+      // 4. Machine Pads (Pad 0 = Foreground Garage, Pads 1..8 = Data Center Horseshoe)
       for (let i = 0; i < 9; i++) {
         const lv = this.tierLevels[i] || 0;
+        const mgr = this.tierManagers[i] || 0;
         const [px, , pz, ang] = this.padPositions[i];
-        const rotY = -ang + Math.PI * 0.5;
-        push(this.meshes.hex, [px, 0.08, pz], [0, rotY, 0], [2.05, 0.16, 2.05],
+        const rotY = i === 0 ? Math.PI : (-ang + Math.PI * 0.5);
+        push(this.meshes.hex, [px, 0.08, pz], [0, rotY, 0], [i === 0 ? 2.45 : 2.05, 0.16, i === 0 ? 2.45 : 2.05],
           lv > 0 ? [0.22, 0.26, 0.33] : [0.13, 0.15, 0.19],
           lv > 0 ? [0.04, 0.14, 0.2] : [0, 0, 0], 0.72, 0.36, 0, 0);
 
-        if (lv <= 0) continue;
+        if (lv <= 0) {
+          this.workerHeadPos[i] = null;
+          continue;
+        }
         const growth = 1.0 + Math.min(Math.log10(lv + 1) * 0.13, 0.34);
 
         if (i === 0) {
-          // Tier 0: Garage Laptop & Workbench
-          push(this.meshes.box, [px, 0.55, pz], [0, rotY, 0], [1.4, 0.12, 0.82], [0.36, 0.27, 0.2], [0, 0, 0], 0.12, 0.68, 0, 0);
-          push(this.meshes.box, [px - Math.cos(rotY) * 0.55, 0.3, pz + Math.sin(rotY) * 0.55], [0, rotY, 0], [0.1, 0.48, 0.72], [0.25, 0.28, 0.32], [0, 0, 0], 0.75, 0.35, 0, 0);
-          push(this.meshes.box, [px + Math.cos(rotY) * 0.55, 0.3, pz - Math.sin(rotY) * 0.55], [0, rotY, 0], [0.1, 0.48, 0.72], [0.25, 0.28, 0.32], [0, 0, 0], 0.75, 0.35, 0, 0);
-          push(this.meshes.box, [px, 0.94, pz], [0.18, rotY, 0], [0.92 * growth, 0.54 * growth, 0.06], [0.12, 0.16, 0.22], [0.22, 0.88, 1.05], 0.3, 0.18, 0, 0);
-          push(this.meshes.sphere, [px + Math.cos(rotY) * 0.48, 1.12, pz - Math.sin(rotY) * 0.48], [0, 0, 0], [0.22, 0.22, 0.22],
-            [1.0, 0.8, 0.4], [1.8, 1.2, 0.35], 0.1, 0.2, 4, 0.5);
+          // Tier 0: Cozy Garage Desk, Laptop, Second "Dizi/Netflix" Monitor, Coffee Mug & Player Character!
+          const working = this.playerWorkTimer > 0 || mgr > 0;
+          // Desk top & legs
+          push(this.meshes.box, [px, 0.56, pz - 0.18], [0, 0, 0], [1.75, 0.1, 0.88], [0.38, 0.26, 0.18], [0, 0, 0], 0.12, 0.68, 0, 0);
+          push(this.meshes.box, [px - 0.72, 0.28, pz - 0.18], [0, 0, 0], [0.1, 0.5, 0.76], [0.24, 0.27, 0.32], [0, 0, 0], 0.75, 0.35, 0, 0);
+          push(this.meshes.box, [px + 0.72, 0.28, pz - 0.18], [0, 0, 0], [0.1, 0.5, 0.76], [0.24, 0.27, 0.32], [0, 0, 0], 0.75, 0.35, 0, 0);
+          // Main Laptop (glows bright cyan when typing!)
+          const scrGlow = working ? [0.35, 1.35, 1.65] : [0.12, 0.55, 0.75];
+          push(this.meshes.box, [px, 0.64, pz - 0.12], [0, 0, 0], [0.76, 0.04, 0.5], [0.18, 0.2, 0.25], [0, 0, 0], 0.8, 0.3, 0, 0);
+          push(this.meshes.box, [px, 0.92, pz - 0.36], [-0.18, 0, 0], [0.76 * growth, 0.48 * growth, 0.05], [0.12, 0.16, 0.22], scrGlow, 0.3, 0.18, 0, 0);
+          // Side "Dizi / Stream" Monitor (subtle warm pink/red screen)
+          push(this.meshes.box, [px + 0.58, 0.9, pz - 0.28], [-0.12, -0.35, 0], [0.46, 0.34, 0.04], [0.15, 0.12, 0.18], [0.95, 0.22, 0.42], 0.3, 0.2, 0, 0);
+          // Coffee Mug
+          push(this.meshes.cyl, [px - 0.58, 0.68, pz - 0.05], [0, 0, 0], [0.14, 0.16, 0.14], [0.95, 0.85, 0.65], [0, 0, 0], 0.1, 0.3, 0, 0);
+          // Chair + Player Character sitting in front of desk facing the laptop (-Z)
+          push(this.meshes.box, [px, 0.34, pz + 0.58], [0, 0, 0], [0.5, 0.08, 0.46], [0.18, 0.2, 0.26], [0, 0, 0], 0.4, 0.5, 0, 0);
+          this.playerHeadPos = this.drawCharacter(push, px, 0.36, pz + 0.52, Math.PI, t, working, true, 0);
+          this.workerHeadPos[0] = this.playerHeadPos;
         } else if (i === 1) {
           // Tier 1: GPU Mining Rig with 3 spinning fans
           push(this.meshes.box, [px, 0.75, pz], [0, rotY, 0], [1.5, 1.12 * growth, 0.66], [0.22, 0.25, 0.3], [0, 0, 0], 0.82, 0.3, 0, 0);
@@ -1248,6 +1330,15 @@
             push(this.meshes.cyl, [px + Math.cos(qa) * 0.62, 0.85, pz + Math.sin(qa) * 0.62], [0, 0, 0], [0.16, 1.45, 0.16],
               [0.26, 0.32, 0.4], [0.1, 0.45, 0.65], 0.9, 0.22, 0, 0);
           }
+        }
+
+        // Animated 3D Cultist Worker standing in front of automated station (facing machine)
+        if (i >= 1 && mgr > 0) {
+          const wx = px - Math.sin(rotY) * 1.12;
+          const wz = pz - Math.cos(rotY) * 1.12;
+          this.workerHeadPos[i] = this.drawCharacter(push, wx, 0.16, wz, rotY, t, true, false, i * 1.37);
+        } else if (i >= 1) {
+          this.workerHeadPos[i] = null;
         }
       }
 
@@ -1370,6 +1461,8 @@
       this.yaw += (this.targetYaw - this.yaw) * Math.min(1, dt * 6);
       this.dist += (this.targetDist - this.dist) * Math.min(1, dt * 7);
       this.shake = Math.max(0, this.shake - dt * 0.75);
+      this.playerWorkTimer = Math.max(0, this.playerWorkTimer - dt);
+      this.sacrificeBeamTimer = Math.max(0, this.sacrificeBeamTimer - dt);
 
       // Update floor shockwave & 3D VFX rings
       if (this.floorPulse[3] > 0.005) {
@@ -1402,20 +1495,26 @@
 
       const items = this.buildDrawList();
 
+      const rect = this.canvas.getBoundingClientRect();
+      const projectPt = (pt, out) => {
+        if (!pt) { out.visible = false; return; }
+        const cx = vp[0] * pt[0] + vp[4] * pt[1] + vp[8] * pt[2] + vp[12];
+        const cy = vp[1] * pt[0] + vp[5] * pt[1] + vp[9] * pt[2] + vp[13];
+        const cw = vp[3] * pt[0] + vp[7] * pt[1] + vp[11] * pt[2] + vp[15];
+        if (cw > 0.1) {
+          out.x = (cx / cw * 0.5 + 0.5) * rect.width;
+          out.y = (0.5 - cy / cw * 0.5) * rect.height;
+          out.visible = true;
+        } else {
+          out.visible = false;
+        }
+      };
+      projectPt(this.playerHeadPos, this.playerScreen);
+      for (let i = 0; i < 9; i++) projectPt(this.workerHeadPos[i], this.workerScreens[i]);
+
       // Project drone position to 2D canvas coordinates for clickable 3D catch
       if (this.droneActive) {
-        const dp = this.dronePos;
-        const cx = vp[0] * dp[0] + vp[4] * dp[1] + vp[8] * dp[2] + vp[12];
-        const cy = vp[1] * dp[0] + vp[5] * dp[1] + vp[9] * dp[2] + vp[13];
-        const cw = vp[3] * dp[0] + vp[7] * dp[1] + vp[11] * dp[2] + vp[15];
-        if (cw > 0.1) {
-          const rect = this.canvas.getBoundingClientRect();
-          this.droneScreen = {
-            x: (cx / cw * 0.5 + 0.5) * rect.width,
-            y: (0.5 - cy / cw * 0.5) * rect.height,
-            visible: true
-          };
-        }
+        projectPt(this.dronePos, this.droneScreen);
       } else {
         this.droneScreen.visible = false;
       }
