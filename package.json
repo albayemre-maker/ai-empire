@@ -1,0 +1,1 @@
+{"name":"ai-empire","private":true,"type":"module","scripts":{"build":"node build.mjs","balance":"node test/bot.mjs 180","test":"node test/play.cjs"},"devDependencies":{"@fontsource-variable/baloo-2":"^5","esbuild":"0.28.2","three":"0.188.0"}}
