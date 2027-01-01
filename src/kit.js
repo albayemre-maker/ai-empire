@@ -23,8 +23,16 @@ export class Kit {
   ball(x, y, z, r, col, o = {}) { return this.add(new T.SphereGeometry(r, o.seg || 14, o.seg ? Math.ceil(o.seg * .7) : 10), x, y, z, col, o); }
   ico(x, y, z, r, col, o = {}) { const g = new T.IcosahedronGeometry(r, 1); return this.add(g, x, y, z, col, o); }
   tor(x, y, z, r, t, col, o = {}) { return this.add(new T.TorusGeometry(r, t, 6, 22, o.arc || Math.PI * 2), x, y, z, col, o); }
-  tree(x, z, s = 1, c = 0x4fb84a, y = 0) { this.cyl(x, y, z, .13 * s, .7 * s, 0x8a5a3c, { seg: 7 }); this.ico(x, y + 1.15 * s, z, .68 * s, c); this.ico(x + .25 * s, y + 1.65 * s, z - .1 * s, .45 * s, c); return this; }
-  pine(x, z, s = 1, c = 0x2f9a78, y = 0) { this.cyl(x, y, z, .12 * s, .5 * s, 0x7a5138, { seg: 7 }); for (let i = 0; i < 3; i++) this.cyl(x, y + (.4 + i * .5) * s, z, (.75 - i * .18) * s, .75 * s, c, { top: .04, seg: 8 }); return this; }
+  // nokta halkasından yüzey ve kuşak (düzensiz kaya adalar)
+  poly(pts, y, col, o) { const v = [], n = pts.length; let cx = 0, cz = 0; for (const p of pts) cx += p[0] / n, cz += p[1] / n; for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; v.push(cx, 0, cz, b[0], 0, b[1], a[0], 0, a[1]); } return this.raw(v, y, col, o); }
+  band(A, ya, B, yb, col, o) { const v = [], n = A.length, h = (y, i) => typeof y === 'function' ? y(i) : y; for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = A[i], b = A[j], c = B[i], d = B[j]; v.push(a[0], h(ya, i), a[1], b[0], h(ya, j), b[1], c[0], h(yb, i), c[1], b[0], h(ya, j), b[1], d[0], h(yb, j), d[1], c[0], h(yb, i), c[1]); } return this.raw(v, 0, col, o); }
+  raw(v, y, col, o) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return this.add(g, 0, y, 0, col, o); }
+  blob(x, z, r, y, col, seed = 1, n = 10, o) { const p = []; for (let i = 0; i < n; i++) { const a = i / n * 6.283, q = r * (.86 + .28 * ((Math.sin(seed * 12.9 + i * 78.2) * 43758.5) % 1 + 1) % 1 * 1); p.push([x + Math.cos(a) * (r * .84 + q * .2), z + Math.sin(a) * (r * .84 + q * .2)]); } return this.poly(p, y, col, o); }
+  // kablo ağacı: kıvrık gövde, ucunda ışıklı meyveler
+  wire(x, z, s = 1, led = 0xffa63c, c = 0x5a3550) { const w = Math.sin(x * 3 + z) * .25; this.cyl(x, 0, z, .24 * s, 1.1 * s, c, { top: .15 * s, seg: 6, rz: w }); for (let i = 0; i < 5; i++) { const a = i * 1.35 + x, h = (1 + i * .28) * s, l = (.9 - i * .08) * s, dx = Math.cos(a), dz = Math.sin(a) * .6; this.cyl(x + dx * l * .35, h, z + dz * l * .35, .07 * s, l, c, { top: .03, seg: 5, rz: -dx * .9, rx: dz * .9 }); this.ball(x + dx * l * .82, h + l * .86, z + dz * l * .82, .12 * s, led, { glow: 1, seg: 7 }); } return this; }
+  lamp(x, z, c = 0xffc46b) { return this.cyl(x, 0, z, .09, 1.5, 0x2a2f55, { seg: 6 }).box(x, 1.45, z, .32, .4, .32, c, { glow: 1, r: 0 }).box(x, 1.85, z, .42, .08, .42, 0x2a2f55, { r: 0 }); }
+  tree(x, z, s = 1, c = 0x2fae6a, y = 0) { this.cyl(x, y, z, .13 * s, .7 * s, 0x8a5a3c, { seg: 7 }); this.ico(x, y + 1.15 * s, z, .68 * s, c); this.ico(x + .25 * s, y + 1.65 * s, z - .1 * s, .45 * s, c); return this; }
+  pine(x, z, s = 1, c = 0x1f7f78, y = 0) { this.cyl(x, y, z, .12 * s, .5 * s, 0x7a5138, { seg: 7 }); for (let i = 0; i < 3; i++) this.cyl(x, y + (.4 + i * .5) * s, z, (.75 - i * .18) * s, .75 * s, c, { top: .04, seg: 8 }); return this; }
   rock(x, z, s, c, y = 0) { return this.ico(x, y + s * .35, z, s, c, { s: [1, .75, .9], ry: x * 3 }); }
   done(shadow = true) {
     const g = new T.Group();

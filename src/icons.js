@@ -1,4 +1,4 @@
-const o = '#2a1f4d', s = (b, v = 32) => `<svg viewBox="0 0 ${v} ${v}" aria-hidden="true">${b}</svg>`;
+const o = '#141a33', s = (b, v = 32) => `<svg viewBox="0 0 ${v} ${v}" aria-hidden="true">${b}</svg>`;
 export const IC = {
   cash: s(`<rect x="2" y="7" width="28" height="18" rx="4" fill="#56c93f" stroke="${o}" stroke-width="2.5"/><circle cx="16" cy="16" r="5.5" fill="#d9ffc4"/><path d="M16 11.5v9M18.4 13.6c-3-1.7-5 .1-3.4 1.6l2.2 1.3c1.700 1.300-.6 3.100-3.600 1.600" fill="none" stroke="#2f8a22" stroke-width="1.7" stroke-linecap="round"/>`),
   compute: s(`<path d="M18 2 6 18h8l-2 12 14-17h-9z" fill="#ffd93b" stroke="${o}" stroke-width="2.5" stroke-linejoin="round"/>`),
@@ -6,6 +6,7 @@ export const IC = {
   token: s(`<circle cx="16" cy="16" r="13" fill="#ffc233" stroke="${o}" stroke-width="2.5"/><circle cx="16" cy="16" r="9" fill="#ffe28a"/><path d="m11.500 21 4.500-11 4.500 11M13 17.500h6" fill="none" stroke="#a8620a" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/>`),
   weight: s(`<path d="M16 2 28 13 16 30 4 13z" fill="#b44dff" stroke="${o}" stroke-width="2.5" stroke-linejoin="round"/><path d="m10 12 6-7 6 7-6 12z" fill="#e3b8ff"/>`),
   heat: s(`<path d="M16 3a4 4 0 0 0-4 4v11a7 7 0 1 0 8 0V7a4 4 0 0 0-4-4z" fill="#fff" stroke="${o}" stroke-width="2.5"/><circle cx="16" cy="23" r="4" fill="#ff5b4a"/><path d="M16 21V10" stroke="#ff5b4a" stroke-width="3" stroke-linecap="round"/>`),
+  man: s(`<path d="M16 2C8 4 5 12 6 20c1 6 5 9 10 9s9-3 10-9C27 12 24 4 16 2z" fill="#4f7dff" stroke="${o}" stroke-width="2.5"/><ellipse cx="16" cy="18" rx="7" ry="7.500" fill="#f2c19a" stroke="${o}" stroke-width="1.500"/><path d="M13 17v2.500M19 17v2.500" stroke="${o}" stroke-width="2.400" stroke-linecap="round"/>`),
   lock: s(`<path d="M10 14v-4a6 6 0 0 1 12 0v4" fill="none" stroke="${o}" stroke-width="3.500"/><rect x="6" y="13" width="20" height="15" rx="4" fill="#ffc233" stroke="${o}" stroke-width="2.5"/><circle cx="16" cy="20" r="2.500" fill="${o}"/>`),
   map: s(`<path d="m3 8 8-4 10 4 8-4v20l-8 4-10-4-8 4z" fill="#8ed65c" stroke="${o}" stroke-width="2.5" stroke-linejoin="round"/><path d="M11 4v20M21 8v20" stroke="${o}" stroke-width="2"/>`),
   gear: s(`<path d="M13 3h6l1 4 3 2 4-1 3 5-3 3v0l3 3-3 5-4-1-3 2-1 4h-6l-1-4-3-2-4 1-3-5 3-3-3-3 3-5 4 1 3-2z" fill="#cfc6f5" stroke="${o}" stroke-width="2.500" stroke-linejoin="round"/><circle cx="16" cy="16" r="4.500" fill="${o}"/>`),

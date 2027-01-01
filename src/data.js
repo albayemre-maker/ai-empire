@@ -1,11 +1,11 @@
 // Oyunun tüm verisi: bölgeler, tesisler, görevler, hikaye, espriler.
 export const ZONES = [
   { name: 'Garaj', full: 'Garaj & Merge Atölyesi', cost: 0, x: 0, z: 0 },
-  { name: 'GPU Vadisi', full: 'GPU & Enerji Vadisi', cost: 150000, x: 0, z: -24,
+  { name: 'GPU Vadisi', full: 'GPU & Enerji Vadisi', cost: 150000, x: -8.9, z: -30,
     desc: 'Ekran kartı madeni, güneş tarlası ve bot fabrikası. Elektrik faturası sana emanet.' },
-  { name: 'Soğutma', full: 'Soğutma & Veri Parkı', cost: 1e7, x: -24, z: 0,
+  { name: 'Soğutma', full: 'Soğutma & Veri Parkı', cost: 1e7, x: 8.9, z: -30,
     desc: 'Su havuzu, soğutma kulesi ve sıvı soğutmalı raflar. Serin ama komşular meraklı.' },
-  { name: 'Hiper Merkez', full: 'Hiper Veri Merkezi & AI Çekirdeği', cost: 3e8, x: -24, z: -24,
+  { name: 'Hiper Merkez', full: 'Hiper Veri Merkezi & AI Çekirdeği', cost: 1e9, x: 0, z: -60,
     desc: 'İki köprüyle bağlanan son ada. A.R.I.A. buraya taşınmak istiyor, valizi hazır.' },
 ];
 export const BRIDGES = [{ a: 0, b: 1, zone: 1 }, { a: 0, b: 2, zone: 2 }, { a: 1, b: 3, zone: 3 }, { a: 2, b: 3, zone: 3 }];
@@ -37,13 +37,13 @@ export const STATIONS = [
   { id: 'park', zone: 2, q: 'D', name: 'Mahalle Parkı', build: 8e6, infra: true, up: 5e6, g: 1.35, max: 30,
     effect: l => `Halkla ilişkiler +${Math.min(45, l * 3)}`, desc: 'Ağaç, bank, bedava Wi-Fi. Komşular yumuşuyor.' },
 
-  { id: 'edge', zone: 3, q: 'B', name: 'Edge Veri Merkezi', build: 3e8, T: 5, in: { data: 6 }, out: ['token', 2], up: 3e7, g: 1.15, eng: 4e8, tap: .2, heat: 1.2,
+  { id: 'edge', zone: 3, q: 'B', name: 'Edge Veri Merkezi', build: 1.5e9, T: 5, in: { data: 6 }, out: ['token', 2], up: 1.2e8, g: 1.15, eng: 4e8, tap: .2, heat: 1.2,
     who: 'DevOps Kaan', hoodie: 0x8b7bff, joke: 'Kubernetes’i anladım sandım. Sonra uyandım.', desc: 'Eğitim verisini $AI token’a çevirir.' },
-  { id: 'exch', zone: 3, q: 'C', name: 'Token Borsası', build: 5e8, T: 5, in: { token: 1 }, out: ['cash', 2.5e7], up: 6e7, g: 1.15, eng: 6e8, tap: .2,
+  { id: 'exch', zone: 3, q: 'C', name: 'Token Borsası', build: 3e9, T: 5, in: { token: 1 }, out: ['cash', 2.5e7], up: 2.4e8, g: 1.15, eng: 6e8, tap: .2,
     who: 'Kripto Tolga', hoodie: 0x3ddc84, joke: 'Düşüş değil, indirim. Üç yıldır indirimdeyiz.', desc: 'Token satar, nakit basar. Yarısını çekirdeğe sakla.' },
-  { id: 'hyper', zone: 3, q: 'D', name: 'Hiper Salon', build: 8e9, T: 8, in: { compute: 20, data: 8 }, out: ['cash', 1.2e9], up: 1.2e9, g: 1.15, eng: 6e9, tap: .2, heat: 2,
+  { id: 'hyper', zone: 3, q: 'D', name: 'Hiper Salon', build: 2e10, T: 8, in: { compute: 20, data: 8 }, out: ['cash', 1.2e9], up: 3e9, g: 1.15, eng: 6e9, tap: .2, heat: 2,
     who: 'CTO Meltem', hoodie: 0xf25f5c, joke: 'Toplantıyı toplantıda çözemeyiz. Yeni toplantı açalım.', desc: 'Compute ve veriyi birlikte yakar, kurumsal müşteriye satar.' },
-  { id: 'core', zone: 3, q: 'A', name: 'AI Çekirdeği', build: 6e9, infra: true, up: 400, upRes: 'token', g: 1.5, max: 100,
+  { id: 'core', zone: 3, q: 'A', name: 'AI Çekirdeği', build: 1e10, infra: true, up: 400, upRes: 'token', g: 1.5, max: 100,
     effect: l => `Tüm nakit kârı +%${l * 15}`, desc: 'A.R.I.A.’nın yeni evi. $AI ile büyür, 5. seviyede model damıtılır.' },
 ];
 export const MILES = [10, 25, 50, 100, 150, 200, 250, 300, 400, 500, 600, 800, 1000];
@@ -94,7 +94,9 @@ export const WHO = { hero: 'Sen', aria: 'A.R.I.A.', rival: 'Bay Bulut', neighbor
 const lv = (s, id) => s.st[id].lv;
 const built = id => s => [lv(s, id) > 0 ? 1 : 0, 1];
 const level = (id, n) => s => [Math.min(n, lv(s, id)), n];
-const eng = id => s => [s.st[id].eng ? 1 : 0, 1];
+const eng = (id, n = 1) => s => [Math.min(n, s.st[id].eng), n];
+// görev numarası -> bölüm başlangıçları
+export const CHAPS = [0, 4, 8, 13, 17, 21, 29, 34, 38];
 const zone = n => s => [s.zones[n] ? 1 : 0, 1];
 // at: işaret elinin gideceği yer
 export const QUESTS = [
@@ -103,7 +105,7 @@ export const QUESTS = [
   { t: 'A.R.I.A. masasında 2 parça birleştir', p: s => [Math.min(2, s.stat.merges), 2], at: 'aria', r: 40, guide: 1 },
   { t: 'A.R.I.A.’yı besle', p: s => [Math.min(1, s.stat.feeds), 1], at: 'aria', r: 50, guide: 1, story: 'aria' },
   { t: 'Stajyer Köşesi’ni kur', p: built('intern'), at: 'intern', r: 60, guide: 1 },
-  { t: 'Laptopa mühendis ata', p: eng('laptop'), at: 'laptop', r: 80, guide: 1 },
+  { t: 'Laptopun altındaki + ile mühendis ata', p: eng('laptop'), at: 'laptop', r: 80, guide: 1 },
   { t: 'Stajyer Köşesi’ni 10. seviyeye yükselt', p: level('intern', 10), at: 'intern', r: 200 },
   { t: 'Buzdolabı Sunucusu’nu kur', p: built('fridge'), at: 'fridge', r: 300 },
   { t: 'Stajyer Köşesi’ne mühendis ata', p: eng('intern'), at: 'intern', r: 300 },

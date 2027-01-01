@@ -2,12 +2,15 @@
 import { STATIONS, ZONES, MILES, QUESTS } from './data.js';
 export const S = Object.fromEntries(STATIONS.map(s => [s.id, s]));
 export const MERGE_N = 16, EMAX = 20, ESEC = 9;
+// ekip: tesiste çalışan sayısı hızı belirler; yuva seviye ile açılır
+export const spd = n => [1, 1, 1.6, 2.1][n || 0], slots = lv => lv < 1 ? 0 : 1 + (lv >= 10) + (lv >= 25);
+export const freeCrew = g => g.pool - Object.values(g.st).reduce((a, x) => a + x.eng, 0), crewCost = g => 400 * 3.4 ** g.pool;
 const rnd = (r = Math.random) => r();
 
 export function fresh() {
   const st = {};
-  for (const s of STATIONS) st[s.id] = { lv: s.free ? 1 : 0, eng: false, p: 0, run: false, eff: 1, syn: false };
-  const g = { v: 1, cash: 0, compute: 0, data: 0, token: 0, weight: 0, earned: 0, total: 0, st, zones: [true, false, false, false],
+  for (const s of STATIONS) st[s.id] = { lv: s.free ? 1 : 0, eng: 0, p: 0, run: false, eff: 1, syn: false };
+  const g = { v: 1, cash: 0, compute: 0, data: 0, token: 0, weight: 0, pool: 0, earned: 0, total: 0, st, zones: [true, false, false, false],
     aria: { lv: 1, xp: 0, seen: false }, board: Array(MERGE_N).fill(0), energy: EMAX, eT: 0, orders: [],
     heat: 20, water: 0, pr: 75, prBoost: 0, boost: 0, capT: 180, quest: 0, story: {}, stat: { taps: 0, merges: 0, feeds: 0, distills: 0 }, t: Date.now(), opt: { snd: true, q: 'auto' } };
   g.board[5] = g.board[6] = 1; g.board[9] = 1; g.board[10] = 1;
@@ -60,7 +63,7 @@ export function step(g, dt, ev) {
   const e = heatEff(g);
   for (const s of STATIONS) {
     const x = g.st[s.id]; if (!s.out || !x.lv || !(x.eng || x.run)) continue;
-    x.p += dt * e / s.T;
+    x.p += dt * e * spd(x.eng) / s.T;
     let n = Math.floor(x.p); if (n > 0) { x.p -= n; if (!x.eng) { n = 1; x.p = 0; x.run = false; } while (n--) finish(g, s.id, ev); }
   }
   const o = ops(g), k = 1 - Math.exp(-dt / 6);
@@ -73,11 +76,12 @@ export function step(g, dt, ev) {
   if (g.energy < EMAX) { g.eT += dt; while (g.eT >= ESEC) { g.eT -= ESEC; g.energy = Math.min(EMAX, g.energy + 1); } } else g.eT = 0;
 }
 export const rate = g => { // tahmini nakit/sn
-  let r = 0; for (const s of STATIONS) { const x = g.st[s.id]; if (s.out && s.out[0] === 'cash' && x.eng && x.lv) r += perCycle(g, s.id) * x.eff * (x.syn ? 1.25 : 1) / s.T * heatEff(g); } return r;
+  let r = 0; for (const s of STATIONS) { const x = g.st[s.id]; if (s.out && s.out[0] === 'cash' && x.eng && x.lv) r += perCycle(g, s.id) * x.eff * (x.syn ? 1.25 : 1) / s.T * spd(x.eng) * heatEff(g); } return r;
 };
-export function build(g, id) { const s = S[id]; if (g.st[id].lv || !g.zones[s.zone] || g.cash < s.build) return false; g.cash -= s.build; g.st[id].lv = 1; if (g.st[id].had) g.st[id].eng = true; return true; }
+export function build(g, id) { const s = S[id]; if (g.st[id].lv || !g.zones[s.zone] || g.cash < s.build) return false; g.cash -= s.build; g.st[id].lv = 1; if (s.out && freeCrew(g) > 0) g.st[id].eng = 1; return true; }
 export function upgrade(g, id) { const s = S[id], x = g.st[id], c = upCost(g, id), r = s.upRes || 'cash'; if (!x.lv || (s.max && x.lv >= s.max) || g[r] < c) return false; g[r] -= c; x.lv++; return true; }
-export function hire(g, id) { const s = S[id], x = g.st[id]; if (!x.lv || x.eng || !s.eng || g.cash < s.eng) return false; g.cash -= s.eng; x.eng = x.had = true; return true; }
+export function hire(g) { const c = crewCost(g); if (g.cash < c) return false; g.cash -= c; g.pool++; return true; }
+export function assign(g, id, d) { const s = S[id], x = g.st[id]; if (!s.out || !x.lv) return 'yok'; if (d > 0) { if (x.eng >= slots(x.lv)) return 'dolu'; if (freeCrew(g) < 1) return 'bos'; } else if (x.eng < 1) return 'yok'; x.eng += d; return true; }
 export const zoneReady = (g, z) => z < 2 ? true : g.zones[z - 1];
 export function openZone(g, z) { if (g.zones[z] || !zoneReady(g, z) || g.cash < ZONES[z].cost) return false; g.cash -= ZONES[z].cost; g.zones[z] = true; return true; }
 
@@ -112,7 +116,7 @@ export const distillGain = g => Math.floor(5 * (g.earned / 3e11) ** .4);
 export const canDistill = g => g.st.core.lv >= 5 && distillGain(g) >= 1;
 export function distill(g) {
   if (!canDistill(g)) return 0; const n = distillGain(g), f = fresh();
-  for (const id in f.st) { f.st[id].had = g.st[id].had || g.st[id].eng; if (S[id].free) f.st[id].eng = !!f.st[id].had; }
+  f.st.laptop.eng = g.pool > 0 ? 1 : 0;
   Object.assign(g, { cash: 0, compute: 0, data: 0, token: 0, earned: 0, st: f.st, zones: f.zones, heat: 20, water: 0, pr: 75, prBoost: 0 });
   g.weight += n; g.stat.distills++; return n;
 }
@@ -138,7 +142,7 @@ export function fmt(n) {
 }
 export function load(raw) {
   const g = fresh(); if (!raw) return g; const o = JSON.parse(raw); if (o.v !== 1) return g;
-  const st = g.st; for (const id in st) Object.assign(st[id], o.st && o.st[id]);
+  const st = g.st; for (const id in st) { Object.assign(st[id], o.st && o.st[id]); st[id].eng = Math.min(3, +st[id].eng || 0); } if (o.pool == null) o.pool = Object.values(st).reduce((a, x) => a + x.eng, 0);
   const out = Object.assign(g, o, { st }); for (const k of ['aria', 'stat', 'opt']) out[k] = Object.assign(fresh()[k], o[k]);
   return out;
 }

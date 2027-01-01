@@ -12,7 +12,8 @@ while (t < max) {
   }
   let c; while ((c = M.claim(g))) q++;
   for (let z = 1; z < 4; z++) if (M.openZone(g, z)) log('BÖLGE', ZONES[z].name);
-  for (const s of STATIONS) { if (M.build(g, s.id)) log('kur', s.name); if (M.hire(g, s.id)) log('  mühendis', s.name); }
+  for (const s of STATIONS) { if (M.build(g, s.id)) log('kur', s.name); }
+  while (M.hire(g)) log('  mühendis', g.pool); for (let n = 1; n < 4; n++) for (const s of [...STATIONS].reverse()) if (s.out && g.st[s.id].eng < n) M.assign(g, s.id, 1);
   const nz = [1, 2, 3].find(z => !g.zones[z]); const r = M.rate(g) || 1;
   for (let k = 0; k < 8; k++) {
     const o = STATIONS.filter(s => g.st[s.id].lv && !(s.max && g.st[s.id].lv >= s.max)).map(s => [s, M.upCost(g, s.id) * (s.infra && s.id !== 'core' ? (s.id === 'tower' || s.id === 'pool' ? (g.heat > 65 || g.water > 55 ? .2 : 9) : 4) : s.out?.[0] === 'compute' && g.compute < 100 ? .2 : s.out?.[0] === 'data' && g.data < 100 ? .2 : 1)]).sort((a, b) => a[1] - b[1]);

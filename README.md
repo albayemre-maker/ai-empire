@@ -3,6 +3,7 @@
 Tarayıcıda çalışan, Türkçe 3D idle tycoon. `index.html` tek başına oynanır: harici istek, CDN ya da sunucu gerekmez.
 
 - Harita: köprülerle bağlanan 4 ada (Garaj, GPU Vadisi, Soğutma, Hiper Merkez). Her şey haritada dokunarak kurulur ve yükseltilir.
+- Ekip: her tesisin altındaki − / + ile mühendisler haritada dağıtılır; 10. ve 25. seviyede yeni yer açılır.
 - Zincir: GPU Rig (compute) → Rack (veri) → Edge (`$AI`) → Borsa (nakit). Girdi bolsa sinerji, azsa darboğaz.
 - 4×4 merge masası A.R.I.A.'yı besler, A.R.I.A. seviyesi kalıcı kâr çarpanıdır.
 - AI Çekirdeği 5. seviyede Model Damıtma (prestij) açılır.
