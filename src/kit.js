@@ -84,12 +84,13 @@ export function dev({ hoodie = 0x6a5cff, skin = 0xf2c19a, glasses = false, beard
       body.position.y = walk ? Math.abs(Math.sin(a * 9)) * .07 : p === 'cheer' ? Math.abs(Math.sin(a * 7)) * .22 : Math.sin(a * 2.2) * .018;
       body.rotation.z = walk ? Math.sin(a * 9) * .06 : 0; body.rotation.x = sit ? .08 : 0;
       if (p === 'type') { la.rotation.x = -1.15 + Math.sin(a * 22) * .16; ra.rotation.x = -1.15 - Math.sin(a * 22 + 1) * .16; head.rotation.y = 0; }
+      else if (p === 'work') { la.rotation.x = -1.2 + Math.sin(a * 13) * .45; ra.rotation.x = -1.2 - Math.sin(a * 13) * .45; body.position.y = Math.abs(Math.sin(a * 13)) * .03; head.rotation.y = 0; }
       else if (p === 'sit') { la.rotation.x = ra.rotation.x = -.9; }
       else if (p === 'carry') la.rotation.x = ra.rotation.x = -1.35;
       else if (p === 'cheer' || p === 'protest') { la.rotation.x = -2.8 + Math.sin(a * 7) * .25; ra.rotation.x = -2.8 - Math.sin(a * 7) * .25; }
       else if (walk) { la.rotation.x = -Math.sin(a * 9) * .6; ra.rotation.x = Math.sin(a * 9) * .6; }
       else { la.rotation.x = Math.sin(a * 2) * .06; ra.rotation.x = -la.rotation.x; }
-      if (p !== 'type') head.rotation.y = Math.sin(a * .7) * .3; head.rotation.z = Math.sin(a * 1.3) * .04;
+      if (p !== 'type' && p !== 'work') head.rotation.y = Math.sin(a * .7) * .3; head.rotation.z = Math.sin(a * 1.3) * .04;
     } };
 }
 export function robot(col = 0xffffff, eye = 0x6ff7ff) {
